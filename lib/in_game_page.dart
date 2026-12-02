@@ -683,6 +683,7 @@ class _ActionDock extends StatefulWidget {
     this.scoreRequestBuilder,
     this.riichiActive = false,
     this.onRiichi,
+    super.key,
   });
 
   final ValueChanged<String> onAction;
