@@ -79,6 +79,7 @@ class InGamePage extends StatelessWidget {
     required List<GamePlayer> displayPlayers,
     required GamePlayer? selfPlayer,
     required int startingPoints,
+    required int comparisonScore,
     required String round,
     required int honba,
     required int kyotaku,
@@ -98,6 +99,7 @@ class InGamePage extends StatelessWidget {
           positions[position] = _PlayerPanel(
             player: player,
             startingPoints: startingPoints,
+            comparisonScore: comparisonScore,
             pendingDelta: _pendingDelta(player, gameState),
             onConfirmPayment: _canConfirmPayment(player, gameState, selfUid)
                 ? () => _confirmPayment(context)
@@ -124,6 +126,7 @@ class InGamePage extends StatelessWidget {
         positions[gridPosition] = _PlayerPanel(
           player: player,
           startingPoints: startingPoints,
+          comparisonScore: comparisonScore,
           isSelf: player.uid == selfPlayer.uid,
           pendingDelta: _pendingDelta(player, gameState),
           onConfirmPayment: _canConfirmPayment(player, gameState, selfUid)
@@ -311,6 +314,7 @@ class InGamePage extends StatelessWidget {
                                       displayPlayers: displayPlayers,
                                       selfPlayer: selfPlayer,
                                       startingPoints: startingPoints,
+                                      comparisonScore: selfPlayer?.score ?? startingPoints,
                                       round: displayRound,
                                       honba: displayHonba,
                                       kyotaku: displayKyotaku,
@@ -461,10 +465,11 @@ class _GameInfoBar extends StatelessWidget {
 }
 
 class _PlayerPanel extends StatelessWidget {
-  const _PlayerPanel({required this.player, required this.startingPoints, this.isSelf = false, this.pendingDelta, this.onConfirmPayment, this.onRiichi, this.onWin});
+  const _PlayerPanel({required this.player, required this.startingPoints, required this.comparisonScore, this.isSelf = false, this.pendingDelta, this.onConfirmPayment, this.onRiichi, this.onWin});
 
   final GamePlayer? player;
   final int startingPoints;
+  final int comparisonScore;
   final bool isSelf;
   final int? pendingDelta;
   final VoidCallback? onConfirmPayment;
@@ -477,7 +482,7 @@ class _PlayerPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (player == null) return const SizedBox.shrink();
-    final diff = player!.score - startingPoints;
+    final diff = player!.score - comparisonScore;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -523,10 +528,26 @@ class _PlayerPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 5),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(_format(player!.score),
-                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(_format(player!.score),
+                      style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                ),
+              ),
+              const SizedBox(width: 3),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('(${diff >= 0 ? '+' : ''}${_format(diff)})',
+                      style: TextStyle(color: diff >= 0 ? const Color(0xFF73D69A) : const Color(0xFFFF9992),
+                          fontSize: 10, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
           ),
           if (pendingDelta != null)
             Text(
@@ -542,14 +563,6 @@ class _PlayerPanel extends StatelessWidget {
               'タップして支払',
               style: TextStyle(color: Color(0xFFF1C978), fontSize: 9, fontWeight: FontWeight.bold),
             ),
-          Text(
-            '${diff >= 0 ? '+' : ''}${_format(diff)}',
-            style: TextStyle(
-              color: diff >= 0 ? const Color(0xFF73D69A) : const Color(0xFFFF9992),
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
           const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
