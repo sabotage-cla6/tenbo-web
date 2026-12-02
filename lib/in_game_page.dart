@@ -564,16 +564,22 @@ class _PlayerPanel extends StatelessWidget {
               style: TextStyle(color: Color(0xFFF1C978), fontSize: 9, fontWeight: FontWeight.bold),
             ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _TileActionButton(label: 'リーチ', color: const Color(0xFFB97719), onPressed: onRiichi),
-              const SizedBox(width: 3),
-              _TileActionButton(label: '和了', color: const Color(0xFFB9443D), onPressed: onWin),
-              const SizedBox(width: 3),
-              _TileActionButton(label: '支払', color: const Color(0xFF347BA5), onPressed: onConfirmPayment),
-            ],
-          ),
+          if (onRiichi != null || onWin != null || onConfirmPayment != null)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (onRiichi != null)
+                  _TileActionButton(label: 'リーチ', color: const Color(0xFFB97719), onPressed: onRiichi),
+                if (onWin != null) ...[
+                  if (onRiichi != null) const SizedBox(width: 3),
+                  _TileActionButton(label: '和了', color: const Color(0xFFB9443D), onPressed: onWin),
+                ],
+                if (onConfirmPayment != null) ...[
+                  if (onRiichi != null || onWin != null) const SizedBox(width: 3),
+                  _TileActionButton(label: '支払', color: const Color(0xFF347BA5), onPressed: onConfirmPayment),
+                ],
+              ],
+            ),
           const SizedBox(height: 4),
           Wrap(
             alignment: WrapAlignment.center,
