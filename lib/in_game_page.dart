@@ -98,7 +98,6 @@ class InGamePage extends StatelessWidget {
         if (position != null) {
           positions[position] = _PlayerPanel(
             player: player,
-            startingPoints: startingPoints,
             comparisonScore: comparisonScore,
             pendingDelta: _pendingDelta(player, gameState),
             onConfirmPayment: _canConfirmPayment(player, gameState, selfUid)
@@ -125,7 +124,6 @@ class InGamePage extends StatelessWidget {
         };
         positions[gridPosition] = _PlayerPanel(
           player: player,
-          startingPoints: startingPoints,
           comparisonScore: comparisonScore,
           isSelf: player.uid == selfPlayer.uid,
           pendingDelta: _pendingDelta(player, gameState),
@@ -465,10 +463,9 @@ class _GameInfoBar extends StatelessWidget {
 }
 
 class _PlayerPanel extends StatelessWidget {
-  const _PlayerPanel({required this.player, required this.startingPoints, required this.comparisonScore, this.isSelf = false, this.pendingDelta, this.onConfirmPayment, this.onRiichi, this.onWin});
+  const _PlayerPanel({required this.player, required this.comparisonScore, this.isSelf = false, this.pendingDelta, this.onConfirmPayment, this.onRiichi, this.onWin});
 
   final GamePlayer? player;
-  final int startingPoints;
   final int comparisonScore;
   final bool isSelf;
   final int? pendingDelta;
