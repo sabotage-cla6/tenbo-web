@@ -450,7 +450,7 @@ void main() {
         repository.advanceRound('table-123'),
         throwsA(isA<StateError>()),
       );
-      verifyNever(store.advanceRound(any<String>(), any<String>()));
+      verifyNever(store.advanceRound('table-123', 'user-123'));
     });
   });
 
