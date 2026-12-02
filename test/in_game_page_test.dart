@@ -42,9 +42,6 @@ void main() {
       expect(find.text('23,000'), findsOneWidget);
       expect(find.text('⚡ 立直'), findsOneWidget);
       expect(find.text('🍢 焼き鳥'), findsNWidgets(3));
-      expect(find.text('リーチ'), findsOneWidget);
-      expect(find.text('和了'), findsOneWidget);
-      expect(find.text('点数支払'), findsOneWidget);
       expect(find.text('流局'), findsOneWidget);
       expect(find.text('次局へ'), findsOneWidget);
       expect(find.text('精算'), findsOneWidget);
@@ -178,7 +175,6 @@ void main() {
       expect(find.text('24,000'), findsOneWidget);
       expect(find.text('1,000点'), findsOneWidget);
       expect(find.text('⚡ 立直'), findsOneWidget);
-      expect(find.text('もう一度押して解除'), findsOneWidget);
       await tester.tap(riichiButton);
       await tester.pump();
       expect(riichiCallCount, 2);
@@ -266,7 +262,7 @@ void main() {
       verify(repository.toggleRiichi('table-123')).called(1);
     });
 
-    testWidgets('和了を押すと画面遷移せず操作ボタン領域が点数入力に切り替わり、キャンセルで戻る', (tester) async {
+    testWidgets('プレイヤータイルの和了から点数入力モーダルを開き、キャンセルで戻る', (tester) async {
       const seatedPlayers = [
         GamePlayer(uid: 'east-uid', wind: '東', name: '東家', score: 25000, isDealer: true),
         GamePlayer(uid: 'south-uid', wind: '南', name: '南家', score: 25000),
@@ -289,8 +285,6 @@ void main() {
 
       expect(find.text('インライン表示テスト卓'), findsOneWidget);
       expect(find.text('点数・役の選択'), findsOneWidget);
-      // ダイアログ表示中も背後の操作ボタン領域は残る。
-      expect(find.text('和了点請求'), findsOneWidget);
 
       final cancelButton = find.text('キャンセル');
       await tester.ensureVisible(cancelButton);
@@ -298,7 +292,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('インライン表示テスト卓'), findsOneWidget);
-      expect(find.text('和了点請求'), findsOneWidget);
       expect(find.text('点数・役の選択'), findsNothing);
     });
 
@@ -337,16 +330,20 @@ void main() {
       verify(repository.advanceRound('table-123')).called(1);
     });
 
-    testWidgets('操作ボタンは未実装であることを案内する', (tester) async {
-      await tester.pumpWidget(buildPage());
-
-      final winButton = find.text('和了');
-      await tester.ensureVisible(winButton);
-      await tester.pumpAndSettle();
-      await tester.tap(winButton);
-      await tester.pump();
-
-      expect(find.text('和了機能は今後実装します。'), findsOneWidget);
+    testWidgets('自分のプレイヤータイルに操作ボタンを表示する', (tester) async {
+      const seatedPlayers = [
+        GamePlayer(uid: 'east-uid', wind: '東', name: '東家', score: 25000),
+        GamePlayer(uid: 'south-uid', wind: '南', name: '自分', score: 25000),
+        GamePlayer(uid: 'west-uid', wind: '西', name: '西家', score: 25000),
+        GamePlayer(uid: 'north-uid', wind: '北', name: '北家', score: 25000),
+      ];
+      await tester.pumpWidget(MaterialApp(home: InGamePage(
+        tableName: '操作配置テスト卓', players: seatedPlayers, currentUserUid: 'south-uid',
+      )));
+      expect(find.text('リーチ'), findsOneWidget);
+      expect(find.text('和了'), findsOneWidget);
+      expect(find.text('支払'), findsNothing);
     });
+
   });
 }
