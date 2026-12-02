@@ -69,10 +69,15 @@ class SettlementCalculator {
     required int returnPoints,
     required List<double> uma,
     required String rounding,
+    bool allowNegativePoints = true,
     int kyotakuSticks = 0,
   }) {
     if (scores.isEmpty) throw ArgumentError('精算対象のプレイヤーがいません。');
-    final ordered = scores.entries.toList()
+    final effectiveScores = {
+      for (final entry in scores.entries)
+        entry.key: allowNegativePoints ? entry.value : (entry.value < 0 ? 0 : entry.value),
+    };
+    final ordered = effectiveScores.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final oka = (returnPoints - startingPoints) * scores.length / 1000;
     final results = <String, SettlementPlayerResult>{};
@@ -687,6 +692,7 @@ class FirestoreTableStore implements TableStore {
         returnPoints: returnPoints,
         uma: uma,
         rounding: rounding,
+        allowNegativePoints: settings['allowNegativePoints'] != false,
         kyotakuSticks: (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
       );
       final resultPlayers = <String, dynamic>{};
@@ -707,6 +713,7 @@ class FirestoreTableStore implements TableStore {
           'returnPoints': returnPoints,
           'uma': uma,
           'rounding': rounding,
+          'allowNegativePoints': settings['allowNegativePoints'] != false,
           'kyotakuSticks': (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
           'settledBy': uid,
           'completedAt': FieldValue.serverTimestamp(),
