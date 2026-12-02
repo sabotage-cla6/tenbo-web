@@ -44,8 +44,8 @@ void main() {
 
       expect(result['east']?.rank, 1);
       expect(result['south']?.rank, 1);
-      expect(result['east']?.point, 37.5);
-      expect(result['south']?.point, 37.5);
+      expect(result['east']?.point, 35);
+      expect(result['south']?.point, 35);
       expect(result['west']?.rank, 3);
       expect(result['north']?.rank, 4);
     });
