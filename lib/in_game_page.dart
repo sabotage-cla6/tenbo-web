@@ -85,6 +85,7 @@ class InGamePage extends StatelessWidget {
     required BuildContext context,
     required GameState? gameState,
     required String? selfUid,
+    required GlobalKey<_ActionDockState> actionDockKey,
   }) {
     final positions = List<Widget>.filled(9, const SizedBox.shrink());
 
@@ -101,6 +102,8 @@ class InGamePage extends StatelessWidget {
             onConfirmPayment: _canConfirmPayment(player, gameState, selfUid)
                 ? () => _confirmPayment(context)
                 : null,
+            onRiichi: null,
+            onWin: null,
           );
         }
       }
@@ -126,6 +129,10 @@ class InGamePage extends StatelessWidget {
           onConfirmPayment: _canConfirmPayment(player, gameState, selfUid)
               ? () => _confirmPayment(context)
               : null,
+          onRiichi: player.uid == selfUid && (player.isRiichi || player.score >= 1000)
+              ? () => _toggleRiichi(context) : null,
+          onWin: player.uid == selfUid
+              ? () => actionDockKey.currentState?.openScoreRequest() : null,
         );
       }
     }
@@ -218,6 +225,7 @@ class InGamePage extends StatelessWidget {
     final selfMatches = selfUid == null ? <GamePlayer>[] : displayPlayers.where((player) => player.uid == selfUid).toList();
     final selfPlayer = selfMatches.isEmpty ? null : selfMatches.first;
     final isSanma = !displayPlayers.any((player) => player.wind == '北');
+    final actionDockKey = GlobalKey<_ActionDockState>();
     return Scaffold(
       backgroundColor: _paper,
       appBar: AppBar(
@@ -309,6 +317,7 @@ class InGamePage extends StatelessWidget {
                                       context: context,
                                       gameState: gameState,
                                       selfUid: selfUid,
+                                      actionDockKey: actionDockKey,
                                     ),
                                   ),
                                 ),
@@ -320,6 +329,7 @@ class InGamePage extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     _ActionDock(
+                      key: actionDockKey,
                       onCancelScoreRequest: tableId == null
                           ? null
                           : () => _repository.cancelScoreRequest(tableId!),
@@ -451,13 +461,15 @@ class _GameInfoBar extends StatelessWidget {
 }
 
 class _PlayerPanel extends StatelessWidget {
-  const _PlayerPanel({required this.player, required this.startingPoints, this.isSelf = false, this.pendingDelta, this.onConfirmPayment});
+  const _PlayerPanel({required this.player, required this.startingPoints, this.isSelf = false, this.pendingDelta, this.onConfirmPayment, this.onRiichi, this.onWin});
 
   final GamePlayer? player;
   final int startingPoints;
   final bool isSelf;
   final int? pendingDelta;
   final VoidCallback? onConfirmPayment;
+  final VoidCallback? onRiichi;
+  final VoidCallback? onWin;
 
   String _format(int value) =>
       value.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
@@ -539,6 +551,17 @@ class _PlayerPanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _TileActionButton(label: 'リーチ', color: const Color(0xFFB97719), onPressed: onRiichi),
+              const SizedBox(width: 3),
+              _TileActionButton(label: '和了', color: const Color(0xFFB9443D), onPressed: onWin),
+              const SizedBox(width: 3),
+              _TileActionButton(label: '支払', color: const Color(0xFF347BA5), onPressed: onConfirmPayment),
+            ],
+          ),
+          const SizedBox(height: 4),
           Wrap(
             alignment: WrapAlignment.center,
             spacing: 3,
@@ -554,6 +577,32 @@ class _PlayerPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+class _TileActionButton extends StatelessWidget {
+  const _TileActionButton({required this.label, required this.color, required this.onPressed});
+
+  final String label;
+  final Color color;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Material(
+          color: onPressed == null ? Colors.white12 : color,
+          borderRadius: BorderRadius.circular(5),
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(5),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(label, textAlign: TextAlign.center,
+                  style: TextStyle(color: onPressed == null ? Colors.white38 : Colors.white,
+                      fontSize: 9, fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ),
+      );
 }
 
 class _StatusTag extends StatelessWidget {
@@ -636,6 +685,11 @@ class _ActionDock extends StatefulWidget {
 }
 
 class _ActionDockState extends State<_ActionDock> {
+  void openScoreRequest() {
+    if (widget.scoreRequestBuilder == null) return;
+    _openScoreRequest();
+  }
+
   void _openScoreRequest() {
     showDialog<void>(
       context: context,
@@ -677,9 +731,6 @@ class _ActionDockState extends State<_ActionDock> {
   Widget build(BuildContext context) {
 
     const actions = [
-      _ActionItem('リーチ', '1,000点供託', Icons.bolt, Color(0xFFB97719)),
-      _ActionItem('和了', '和了点請求', Icons.sports_martial_arts, Color(0xFFB9443D)),
-      _ActionItem('点数支払', '支払の確定', Icons.swap_horiz, Color(0xFF347BA5)),
       _ActionItem('流局', 'ノーテン罰符', Icons.autorenew, Color(0xFF526477)),
       _ActionItem('次局へ', '局・親更新', Icons.skip_next, Color(0xFF39865B)),
       _ActionItem('精算', '対局終了', Icons.flag_outlined, Color(0xFF80509A)),
@@ -694,22 +745,14 @@ class _ActionDockState extends State<_ActionDock> {
       children: [
         for (final action in actions)
           Material(
-            color: (action.title == 'リーチ' && widget.onRiichi == null) ||
-                    (action.title == '和了' && widget.onWin == null && widget.scoreRequestBuilder == null) ||
-                    (action.title == '次局へ' && widget.onNextRound == null)
+            color: (action.title == '次局へ' && widget.onNextRound == null)
                 ? Colors.grey
                 : action.color,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
-              onTap: action.title == 'リーチ'
-                  ? widget.onRiichi
-                  : action.title == '和了'
-                      ? widget.scoreRequestBuilder != null
-                          ? _openScoreRequest
-                          : widget.onWin
-                      : action.title == '次局へ'
-                          ? widget.onNextRound
-                          : () => widget.onAction(action.title),
+              onTap: action.title == '次局へ'
+                  ? widget.onNextRound
+                  : () => widget.onAction(action.title),
               borderRadius: BorderRadius.circular(12),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
@@ -720,9 +763,7 @@ class _ActionDockState extends State<_ActionDock> {
                     const SizedBox(height: 3),
                     Text(action.title, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                     Text(
-                      action.title == 'リーチ' && widget.riichiActive
-                          ? 'もう一度押して解除'
-                          : action.subtitle,
+                      action.subtitle,
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white70, fontSize: 9),
                     ),
