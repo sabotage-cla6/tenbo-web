@@ -100,7 +100,7 @@ class SettlementCalculator {
         final rawBase = (entry.value - returnPoints) / 1000;
         final base = _applyRounding(rawBase, rounding);
         results[entry.key] = SettlementPlayerResult(
-          score: entry.value,
+          score: scores[entry.key]!,
           rank: rank,
           point: base + sharedUma + sharedOka,
         );
