@@ -42,9 +42,6 @@ void main() {
       expect(find.text('23,000'), findsOneWidget);
       expect(find.text('⚡ 立直'), findsOneWidget);
       expect(find.text('🍢 焼き鳥'), findsNWidgets(3));
-      expect(find.text('リーチ'), findsOneWidget);
-      expect(find.text('和了'), findsOneWidget);
-      expect(find.text('点数支払'), findsOneWidget);
       expect(find.text('流局'), findsOneWidget);
       expect(find.text('次局へ'), findsOneWidget);
       expect(find.text('精算'), findsOneWidget);
@@ -337,16 +334,20 @@ void main() {
       verify(repository.advanceRound('table-123')).called(1);
     });
 
-    testWidgets('操作ボタンは未実装であることを案内する', (tester) async {
-      await tester.pumpWidget(buildPage());
-
-      final winButton = find.text('和了');
-      await tester.ensureVisible(winButton);
-      await tester.pumpAndSettle();
-      await tester.tap(winButton);
-      await tester.pump();
-
-      expect(find.text('和了機能は今後実装します。'), findsOneWidget);
+    testWidgets('自分のプレイヤータイルに操作ボタンを表示する', (tester) async {
+      const seatedPlayers = [
+        GamePlayer(uid: 'east-uid', wind: '東', name: '東家', score: 25000),
+        GamePlayer(uid: 'south-uid', wind: '南', name: '自分', score: 25000),
+        GamePlayer(uid: 'west-uid', wind: '西', name: '西家', score: 25000),
+        GamePlayer(uid: 'north-uid', wind: '北', name: '北家', score: 25000),
+      ];
+      await tester.pumpWidget(MaterialApp(home: InGamePage(
+        tableName: '操作配置テスト卓', players: seatedPlayers, currentUserUid: 'south-uid',
+      )));
+      expect(find.text('リーチ'), findsOneWidget);
+      expect(find.text('和了'), findsOneWidget);
+      expect(find.text('支払'), findsNothing);
     });
+
   });
 }
