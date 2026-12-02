@@ -69,6 +69,22 @@ void main() {
       expect(result.values.fold<double>(0, (sum, player) => sum + player.point), 0);
     });
 
+    test('箱下精算なしの場合はマイナス素点を0点として順位・計算に使う', () {
+      final result = SettlementCalculator.calculate(
+        scores: const {'first': 10000, 'second': -5000},
+        startingPoints: 25000,
+        returnPoints: 30000,
+        uma: const [0, 0],
+        rounding: 'none',
+        allowNegativePoints: false,
+      );
+
+      expect(result['first']?.score, 10000);
+      expect(result['second']?.score, -5000);
+      expect(result['second']?.rank, 2);
+      expect(result['second']?.point, -30);
+    });
+
     test('端数処理の設定を反映する', () {
       const scores = {'first': 30500, 'second': 29500};
       final round = SettlementCalculator.calculate(
