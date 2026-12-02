@@ -351,6 +351,29 @@ service cloud.firestore {
                 )
               )
             )
+            || (
+              // 精算は、着席中の対局者が未処理の支払・局進行がない状態で一度だけ確定できる。
+              resource.data.status == 'playing'
+              && request.resource.data.status == 'completed'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'result', 'updatedAt'])
+              && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid))
+              && (
+                resource.data.seats.get('east', null) == request.auth.uid
+                || resource.data.seats.get('south', null) == request.auth.uid
+                || resource.data.seats.get('west', null) == request.auth.uid
+                || resource.data.seats.get('north', null) == request.auth.uid
+              )
+              && resource.data.game.get('pendingSettlement', null) == null
+              && resource.data.game.get('roundAdvance', null) == null
+              && request.resource.data.result.settledBy == request.auth.uid
+              && request.resource.data.result.players.keys().size() == resource.data.playerCount
+              && request.resource.data.result.players.keys().hasOnly([
+                resource.data.seats.get('east', null),
+                resource.data.seats.get('south', null),
+                resource.data.seats.get('west', null),
+                resource.data.seats.get('north', null)
+              ])
+            )
           )
         );
       allow delete: if signedIn()
