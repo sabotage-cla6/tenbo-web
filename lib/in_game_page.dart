@@ -179,6 +179,21 @@ class InGamePage extends StatelessWidget {
     }
   }
 
+  Future<void> _settleGame(BuildContext context) async {
+    try {
+      if (tableId == null) throw StateError('卓情報を取得できません。');
+      await _repository.settleGame(tableId!);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('精算結果を記録しました。')),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      final message = error is StateError ? error.message.toString() : '精算に失敗しました。';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
   Future<void> _confirmPayment(BuildContext context) async {
     try {
       if (tableId == null) throw StateError('卓情報を取得できません。');
@@ -335,7 +350,13 @@ class InGamePage extends StatelessWidget {
                       onCancelScoreRequest: tableId == null
                           ? null
                           : () => _repository.cancelScoreRequest(tableId!),
-                      onAction: (action) => _showAction(context, action),
+                      onAction: (action) {
+                        if (action == '精算') {
+                          _settleGame(context);
+                        } else {
+                          _showAction(context, action);
+                        }
+                      },
                       onNextRound: tableId != null && gameState != null &&
                               gameState.pendingWinnerUid == null && gameState.hasPendingRoundAdvance
                           ? () => _advanceRound(context)
