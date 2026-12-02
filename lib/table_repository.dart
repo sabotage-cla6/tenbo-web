@@ -49,6 +49,76 @@ class RoundProgression {
     return {'round': round, 'seats': seats};
   }
 }
+class SettlementPlayerResult {
+  const SettlementPlayerResult({
+    required this.score,
+    required this.rank,
+    required this.point,
+  });
+
+  final int score;
+  final int rank;
+  final double point;
+}
+
+/// 素点・返し点・オカ・ウマから最終ポイントを算出する純粋ロジック。
+class SettlementCalculator {
+  static Map<String, SettlementPlayerResult> calculate({
+    required Map<String, int> scores,
+    required int startingPoints,
+    required int returnPoints,
+    required List<double> uma,
+    required String rounding,
+  }) {
+    if (scores.isEmpty) throw ArgumentError('精算対象のプレイヤーがいません。');
+    final ordered = scores.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final oka = (returnPoints - startingPoints) * scores.length / 1000;
+    final results = <String, SettlementPlayerResult>{};
+    var index = 0;
+    while (index < ordered.length) {
+      var end = index + 1;
+      while (end < ordered.length && ordered[end].value == ordered[index].value) {
+        end++;
+      }
+      final rank = index + 1;
+      final tieCount = end - index;
+      var umaTotal = 0.0;
+      for (var position = index; position < end; position++) {
+        if (position < uma.length) umaTotal += uma[position];
+      }
+      final sharedUma = umaTotal / tieCount;
+      final sharedOka = rank == 1 ? oka / tieCount : 0.0;
+      for (var position = index; position < end; position++) {
+        final entry = ordered[position];
+        final rawBase = (entry.value - returnPoints) / 1000;
+        final base = _applyRounding(rawBase, rounding);
+        results[entry.key] = SettlementPlayerResult(
+          score: entry.value,
+          rank: rank,
+          point: base + sharedUma + sharedOka,
+        );
+      }
+      index = end;
+    }
+    return results;
+  }
+
+  static double _applyRounding(double value, String mode) {
+    final absolute = value.abs();
+    final rounded = switch (mode) {
+      'ceil' => absolute.ceilToDouble(),
+      'floor' => absolute.floorToDouble(),
+      '5cut6in' => absolute - absolute.floor() > 0.5
+          ? absolute.ceilToDouble()
+          : absolute.floorToDouble(),
+      'none' => value,
+      _ => absolute.roundToDouble(),
+    };
+    return mode == 'none' ? value : (value < 0 ? -rounded : rounded);
+  }
+}
+
 class GamePlayerState {
   const GamePlayerState({required this.score, required this.isRiichi});
   final int score;
