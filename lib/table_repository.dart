@@ -69,6 +69,7 @@ class SettlementCalculator {
     required int returnPoints,
     required List<double> uma,
     required String rounding,
+    int kyotakuSticks = 0,
   }) {
     if (scores.isEmpty) throw ArgumentError('精算対象のプレイヤーがいません。');
     final ordered = scores.entries.toList()
@@ -88,7 +89,7 @@ class SettlementCalculator {
         if (position < uma.length) umaTotal += uma[position];
       }
       final sharedUma = umaTotal / tieCount;
-      final sharedOka = rank == 1 ? oka / tieCount : 0.0;
+      final sharedOka = rank == 1 ? (oka + kyotakuSticks) / tieCount : 0.0;
       for (var position = index; position < end; position++) {
         final entry = ordered[position];
         final rawBase = (entry.value - returnPoints) / 1000;
@@ -686,6 +687,7 @@ class FirestoreTableStore implements TableStore {
         returnPoints: returnPoints,
         uma: uma,
         rounding: rounding,
+        kyotakuSticks: (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
       );
       final resultPlayers = <String, dynamic>{};
       for (final entry in result.entries) {
