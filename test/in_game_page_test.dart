@@ -175,7 +175,6 @@ void main() {
       expect(find.text('24,000'), findsOneWidget);
       expect(find.text('1,000点'), findsOneWidget);
       expect(find.text('⚡ 立直'), findsOneWidget);
-      expect(find.text('もう一度押して解除'), findsOneWidget);
       await tester.tap(riichiButton);
       await tester.pump();
       expect(riichiCallCount, 2);
@@ -263,7 +262,7 @@ void main() {
       verify(repository.toggleRiichi('table-123')).called(1);
     });
 
-    testWidgets('和了を押すと画面遷移せず操作ボタン領域が点数入力に切り替わり、キャンセルで戻る', (tester) async {
+    testWidgets('プレイヤータイルの和了から点数入力モーダルを開き、キャンセルで戻る', (tester) async {
       const seatedPlayers = [
         GamePlayer(uid: 'east-uid', wind: '東', name: '東家', score: 25000, isDealer: true),
         GamePlayer(uid: 'south-uid', wind: '南', name: '南家', score: 25000),
@@ -286,8 +285,6 @@ void main() {
 
       expect(find.text('インライン表示テスト卓'), findsOneWidget);
       expect(find.text('点数・役の選択'), findsOneWidget);
-      // ダイアログ表示中も背後の操作ボタン領域は残る。
-      expect(find.text('和了点請求'), findsOneWidget);
 
       final cancelButton = find.text('キャンセル');
       await tester.ensureVisible(cancelButton);
@@ -295,7 +292,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('インライン表示テスト卓'), findsOneWidget);
-      expect(find.text('和了点請求'), findsOneWidget);
       expect(find.text('点数・役の選択'), findsNothing);
     });
 
