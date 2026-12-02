@@ -53,7 +53,7 @@ void main() {
     test('供託リーチ棒は一位のポイントに加算する', () {
       final result = SettlementCalculator.calculate(
         scores: const {
-          'east': 39000,
+          'east': 38000,
           'south': 30000,
           'west': 20000,
           'north': 10000,
@@ -65,7 +65,7 @@ void main() {
         kyotakuSticks: 2,
       );
 
-      expect(result['east']?.point, 61);
+      expect(result['east']?.point, 60);
       expect(result.values.fold<double>(0, (sum, player) => sum + player.point), 0);
     });
 
