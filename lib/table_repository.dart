@@ -49,6 +49,85 @@ class RoundProgression {
     return {'round': round, 'seats': seats};
   }
 }
+class SettlementPlayerResult {
+  const SettlementPlayerResult({
+    required this.score,
+    required this.rank,
+    required this.point,
+  });
+
+  final int score;
+  final int rank;
+  final double point;
+}
+
+/// 素点・返し点・オカ・ウマから最終ポイントを算出する純粋ロジック。
+class SettlementCalculator {
+  static Map<String, SettlementPlayerResult> calculate({
+    required Map<String, int> scores,
+    required int startingPoints,
+    required int returnPoints,
+    required List<double> uma,
+    required String rounding,
+    List<String> dealerOrder = const [],
+    bool allowNegativePoints = true,
+    int kyotakuSticks = 0,
+  }) {
+    if (scores.isEmpty) throw ArgumentError('精算対象のプレイヤーがいません。');
+    final effectiveScores = {
+      for (final entry in scores.entries)
+        entry.key: allowNegativePoints ? entry.value : (entry.value < 0 ? 0 : entry.value),
+    };
+    // 同点の場合は、対局開始時に最初に親が回る順（起家順）を優先する。
+    final dealerPriority = <String, int>{
+      for (var index = 0; index < dealerOrder.length; index++)
+        dealerOrder[index]: index,
+    };
+    final insertionPriority = <String, int>{
+      for (var index = 0; index < scores.keys.length; index++)
+        scores.keys.elementAt(index): index,
+    };
+    final ordered = effectiveScores.entries.toList()
+      ..sort((a, b) {
+        final scoreComparison = b.value.compareTo(a.value);
+        if (scoreComparison != 0) return scoreComparison;
+        final aPriority = dealerPriority[a.key] ?? (dealerOrder.length + insertionPriority[a.key]!);
+        final bPriority = dealerPriority[b.key] ?? (dealerOrder.length + insertionPriority[b.key]!);
+        return aPriority.compareTo(bPriority);
+      });
+    final oka = (returnPoints - startingPoints) * scores.length / 1000;
+    final results = <String, SettlementPlayerResult>{};
+    for (var index = 0; index < ordered.length; index++) {
+      final entry = ordered[index];
+      final rank = index + 1;
+      final rawBase = (entry.value - returnPoints) / 1000;
+      final base = _applyRounding(rawBase, rounding);
+      final umaValue = index < uma.length ? uma[index] : 0.0;
+      final okaValue = rank == 1 ? oka + kyotakuSticks : 0.0;
+      results[entry.key] = SettlementPlayerResult(
+        score: scores[entry.key]!,
+        rank: rank,
+        point: base + umaValue + okaValue,
+      );
+    }
+    return results;
+  }
+
+  static double _applyRounding(double value, String mode) {
+    final absolute = value.abs();
+    final rounded = switch (mode) {
+      'ceil' => absolute.ceilToDouble(),
+      'floor' => absolute.floorToDouble(),
+      '5cut6in' => absolute - absolute.floor() > 0.5
+          ? absolute.ceilToDouble()
+          : absolute.floorToDouble(),
+      'none' => value,
+      _ => absolute.roundToDouble(),
+    };
+    return mode == 'none' ? value : (value < 0 ? -rounded : rounded);
+  }
+}
+
 class GamePlayerState {
   const GamePlayerState({required this.score, required this.isRiichi});
   final int score;
@@ -193,6 +272,7 @@ abstract interface class TableStore {
   Future<void> cancelScoreRequest(String tableId, String winnerUid);
   Future<void> confirmScorePayment(String tableId, String payerUid);
   Future<void> advanceRound(String tableId, String uid);
+  Future<void> settleGame(String tableId, String uid);
   Future<void> startGame(String tableId, String uid);
   Future<void> assignSeat(String tableId, String wind, String uid);
   Future<void> randomizeSeats(String tableId, int playerCount, String uid);
@@ -561,6 +641,97 @@ class FirestoreTableStore implements TableStore {
   }
 
   @override
+  Future<void> settleGame(String tableId, String uid) async {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(tableRef);
+      final data = snapshot.data();
+      if (!snapshot.exists || data?['status'] != 'playing') {
+        throw StateError('精算できる対局中の卓が見つかりません。');
+      }
+      final seats = data?['seats'];
+      final gameRaw = data?['game'];
+      if (seats is! Map || !seats.values.contains(uid) || gameRaw is! Map) {
+        throw StateError('対局者だけが精算できます。');
+      }
+      final game = Map<String, dynamic>.from(gameRaw);
+      if (game['pendingSettlement'] is Map ||
+          game['roundAdvance'] is! Map ||
+          game['roundAdvance']['dealerContinues'] is! bool) {
+        throw StateError('次局へ進める状態になってから精算してください。');
+      }
+      final rawPlayers = game['players'];
+      final settingsRaw = data?['settings'];
+      if (rawPlayers is! Map || settingsRaw is! Map) {
+        throw StateError('精算に必要な対局情報を取得できません。');
+      }
+      final playerUids = seats.values.whereType<String>().toList();
+      if (playerUids.length != ((data?['playerCount'] as num?)?.toInt() ?? 4) ||
+          playerUids.toSet().length != playerUids.length) {
+        throw StateError('対局者の座席情報が不正です。');
+      }
+      final memberSnapshots = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      for (final playerUid in playerUids) {
+        final memberRef = tableRef.collection('members').doc(playerUid);
+        memberSnapshots[playerUid] = await transaction.get(memberRef);
+      }
+      final settings = Map<String, dynamic>.from(settingsRaw);
+      final startingPoints = (settings['startingPoints'] as num?)?.toInt() ?? 25000;
+      final returnPoints = (settings['returnPoints'] as num?)?.toInt() ?? 30000;
+      final rounding = settings['rounding'] as String? ?? 'round';
+      final umaRaw = settings['uma'];
+      final uma = umaRaw is List
+          ? umaRaw.map((value) => (value as num).toDouble()).toList()
+          : <double>[];
+      final playerScores = <String, int>{};
+      for (final playerUid in playerUids) {
+        final player = rawPlayers[playerUid];
+        if (player is! Map || player['score'] is! num) {
+          throw StateError('プレイヤーの持ち点を取得できません。');
+        }
+        playerScores[playerUid] = (player['score'] as num).toInt();
+      }
+      final result = SettlementCalculator.calculate(
+        scores: playerScores,
+        startingPoints: startingPoints,
+        returnPoints: returnPoints,
+        uma: uma,
+        rounding: rounding,
+        dealerOrder: game['dealerOrder'] is List
+            ? (game['dealerOrder'] as List).whereType<String>().toList()
+            : playerUids,
+        allowNegativePoints: settings['allowNegativePoints'] != false,
+        kyotakuSticks: (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
+      );
+      final resultPlayers = <String, dynamic>{};
+      for (final entry in result.entries) {
+        final member = memberSnapshots[entry.key]?.data();
+        resultPlayers[entry.key] = {
+          'displayName': member?['displayName'] as String? ?? 'ユーザー',
+          'score': entry.value.score,
+          'rank': entry.value.rank,
+          'point': entry.value.point,
+        };
+      }
+      transaction.update(tableRef, {
+        'status': 'completed',
+        'result': {
+          'players': resultPlayers,
+          'startingPoints': startingPoints,
+          'returnPoints': returnPoints,
+          'uma': uma,
+          'rounding': rounding,
+          'allowNegativePoints': settings['allowNegativePoints'] != false,
+          'kyotakuSticks': (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
+          'settledBy': uid,
+          'completedAt': FieldValue.serverTimestamp(),
+        },
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  @override
   Future<void> startGame(String tableId, String uid) async {
     final tableRef = _firestore.collection('tables').doc(tableId);
     final memberRef = tableRef.collection('members').doc(uid);
@@ -604,6 +775,8 @@ class FirestoreTableStore implements TableStore {
         'game': {
           'round': {'wind': 'east', 'number': 1, 'honba': 0, 'seq': 1},
           'kyotakuSticks': 0,
+          // 対局開始時の親順を保存し、精算時の同点判定に使用する。
+          'dealerOrder': seatedUids,
           'players': initialPlayers,
         },
         'updatedAt': FieldValue.serverTimestamp(),
@@ -908,6 +1081,12 @@ class TableRepository {
     final uid = currentUserUid;
     if (uid == null) throw StateError('点数を支払うにはログインが必要です。');
     await _store.confirmScorePayment(tableId, uid);
+  }
+
+  Future<void> settleGame(String tableId) async {
+    final uid = currentUserUid;
+    if (uid == null) throw StateError('精算するにはログインが必要です。');
+    await _store.settleGame(tableId, uid);
   }
 
   Future<void> advanceRound(String tableId) async {
