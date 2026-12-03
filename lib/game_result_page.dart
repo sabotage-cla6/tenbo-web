@@ -34,23 +34,8 @@ class GameResultPage extends StatelessWidget {
 
   Future<void> _startNextGame(BuildContext context) async {
     try {
+      // 卓の状態を更新すると、結果画面を開いている全員がロビーへ切り替わる。
       await repository.returnToLobby(tableId);
-      final table = await repository.findWaitingTableById(tableId);
-      if (!context.mounted) return;
-      if (table == null) throw StateError('卓情報を取得できません。');
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => TableLobbyPage(
-            tableId: table.id,
-            tableName: table.name,
-            playerCount: table.playerCount,
-            settings: table.settings,
-            ownerName: table.ownerName,
-            currentUserUid: currentUserUid ?? repository.currentUserUid,
-            repository: repository,
-          ),
-        ),
-      );
     } catch (error) {
       if (!context.mounted) return;
       final message = error is StateError
@@ -76,66 +61,91 @@ class GameResultPage extends StatelessWidget {
           ],
         ),
       ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: StreamBuilder<List<GameResultRecord>>(
-              stream: repository.watchGameResults(tableId),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(child: Text('対局結果を取得できませんでした。'));
-                }
-                if (!snapshot.hasData) {
+      body: StreamBuilder<String>(
+        stream: repository.watchStatus(tableId),
+        builder: (context, statusSnapshot) {
+          if (statusSnapshot.data == 'waiting') {
+            return FutureBuilder<TableInfo?>(
+              future: repository.findWaitingTableById(tableId),
+              builder: (context, tableSnapshot) {
+                if (!tableSnapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final results = snapshot.data!;
-                if (results.isEmpty) {
-                  return const Center(child: Text('対局結果はまだありません。'));
-                }
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
-                  children: [
-                    Text(
-                      tableName,
-                      style: const TextStyle(
-                        color: _resultInk,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '対局履歴 ' + results.length.toString() + '件',
-                      style: const TextStyle(color: Colors.black54, fontSize: 13),
-                    ),
-                    const SizedBox(height: 16),
-                    for (var index = 0; index < results.length; index++) ...[
-                      _ResultCard(
-                        title: '第' + (results.length - index).toString() + '回の対局',
-                        record: results[index],
-                        formatScore: _formatScore,
-                        formatPoint: _formatPoint,
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    const SizedBox(height: 8),
-                    FilledButton.icon(
-                      onPressed: () => _startNextGame(context),
-                      icon: const Icon(Icons.replay),
-                      label: const Text('同じ卓で次の対局を始める'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _resultGreen,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                      ),
-                    ),
-                  ],
+                final table = tableSnapshot.data!;
+                return TableLobbyPage(
+                  tableId: table.id,
+                  tableName: table.name,
+                  playerCount: table.playerCount,
+                  settings: table.settings,
+                  ownerName: table.ownerName,
+                  currentUserUid: currentUserUid ?? repository.currentUserUid,
+                  repository: repository,
                 );
               },
+            );
+          }
+          return SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: StreamBuilder<List<GameResultRecord>>(
+                  stream: repository.watchGameResults(tableId),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Center(child: Text('対局結果を取得できませんでした。'));
+                    }
+                    if (!snapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final results = snapshot.data!;
+                    if (results.isEmpty) {
+                      return const Center(child: Text('対局結果はまだありません。'));
+                    }
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+                      children: [
+                        Text(
+                          tableName,
+                          style: const TextStyle(
+                            color: _resultInk,
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '対局履歴 ' + results.length.toString() + '件',
+                          style: const TextStyle(color: Colors.black54, fontSize: 13),
+                        ),
+                        const SizedBox(height: 16),
+                        for (var index = 0; index < results.length; index++) ...[
+                          _ResultCard(
+                            title: '第' + (results.length - index).toString() + '回の対局',
+                            record: results[index],
+                            formatScore: _formatScore,
+                            formatPoint: _formatPoint,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        const SizedBox(height: 8),
+                        FilledButton.icon(
+                          onPressed: () => _startNextGame(context),
+                          icon: const Icon(Icons.replay),
+                          label: const Text('同じ卓で次の対局を始める'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _resultGreen,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 15),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
