@@ -652,8 +652,10 @@ class FirestoreTableStore implements TableStore {
         throw StateError('対局者だけが精算できます。');
       }
       final game = Map<String, dynamic>.from(gameRaw);
-      if (game['pendingSettlement'] is Map || game['roundAdvance'] is Map) {
-        throw StateError('未完了の点数処理があるため精算できません。');
+      if (game['pendingSettlement'] is Map ||
+          game['roundAdvance'] is! Map ||
+          game['roundAdvance']['dealerContinues'] is! bool) {
+        throw StateError('次局へ進める状態になってから精算してください。');
       }
       final rawPlayers = game['players'];
       final settingsRaw = data?['settings'];
