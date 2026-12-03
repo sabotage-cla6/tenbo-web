@@ -8,23 +8,21 @@ import 'package:tenbo_web/table_repository.dart';
 
 class MockTableRepository extends Mock implements TableRepository {
   @override
-  String? get currentUserUid => super.noSuchMethod(
-        Invocation.getter(#currentUserUid),
-        returnValue: null,
-      ) as String?;
+  String? get currentUserUid =>
+      super.noSuchMethod(Invocation.getter(#currentUserUid), returnValue: null)
+          as String?;
 
   @override
   Future<TableInfo?> findPlayingTableForUser(String? uid) => super.noSuchMethod(
-        Invocation.method(#findPlayingTableForUser, [uid]),
-        returnValue: Future<TableInfo?>.value(null),
-      ) as Future<TableInfo?>;
+    Invocation.method(#findPlayingTableForUser, [uid]),
+    returnValue: Future<TableInfo?>.value(null),
+  ) as Future<TableInfo?>;
 
   @override
-  Stream<List<TableMember>> watchMembers(String? tableId) =>
-      super.noSuchMethod(
-        Invocation.method(#watchMembers, [tableId]),
-        returnValue: const Stream<List<TableMember>>.empty(),
-      ) as Stream<List<TableMember>>;
+  Stream<List<TableMember>> watchMembers(String? tableId) => super.noSuchMethod(
+    Invocation.method(#watchMembers, [tableId]),
+    returnValue: const Stream<List<TableMember>>.empty(),
+  ) as Stream<List<TableMember>>;
 
   @override
   Stream<Map<String, String?>> watchSeats(String? tableId) =>
@@ -35,33 +33,33 @@ class MockTableRepository extends Mock implements TableRepository {
 
   @override
   Stream<String> watchStatus(String? tableId) => super.noSuchMethod(
-        Invocation.method(#watchStatus, [tableId]),
-        returnValue: const Stream<String>.empty(),
-      ) as Stream<String>;
+    Invocation.method(#watchStatus, [tableId]),
+    returnValue: const Stream<String>.empty(),
+  ) as Stream<String>;
 
   @override
   Stream<GameState> watchGameState(String? tableId) => super.noSuchMethod(
-        Invocation.method(#watchGameState, [tableId]),
-        returnValue: const Stream<GameState>.empty(),
-      ) as Stream<GameState>;
+    Invocation.method(#watchGameState, [tableId]),
+    returnValue: const Stream<GameState>.empty(),
+  ) as Stream<GameState>;
 
   @override
   Future<void> toggleRiichi(String? tableId) => super.noSuchMethod(
-        Invocation.method(#toggleRiichi, [tableId]),
-        returnValue: Future<void>.value(),
-      ) as Future<void>;
+    Invocation.method(#toggleRiichi, [tableId]),
+    returnValue: Future<void>.value(),
+  ) as Future<void>;
 
   @override
   Future<void> startGame(String? tableId) => super.noSuchMethod(
-        Invocation.method(#startGame, [tableId]),
-        returnValue: Future<void>.value(),
-      ) as Future<void>;
+    Invocation.method(#startGame, [tableId]),
+    returnValue: Future<void>.value(),
+  ) as Future<void>;
 
   @override
   Future<void> assignSeat(String? tableId, String? wind) => super.noSuchMethod(
-        Invocation.method(#assignSeat, [tableId, wind]),
-        returnValue: Future<void>.value(),
-      ) as Future<void>;
+    Invocation.method(#assignSeat, [tableId, wind]),
+    returnValue: Future<void>.value(),
+  ) as Future<void>;
 
   @override
   Future<void> randomizeSeats(String? tableId, int? playerCount) =>
@@ -76,4 +74,10 @@ class MockTableRepository extends Mock implements TableRepository {
         Invocation.method(#chooseDealer, [tableId, playerCount]),
         returnValue: Future<void>.value(),
       ) as Future<void>;
+
+  @override
+  Future<void> advanceRound(String? tableId) => super.noSuchMethod(
+    Invocation.method(#advanceRound, [tableId]),
+    returnValue: Future<void>.value(),
+  ) as Future<void>;
 }
