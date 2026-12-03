@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'game_result_page.dart';
 import 'in_game_page.dart';
 import 'table_repository.dart';
 
@@ -463,6 +464,7 @@ class TableLobbyPage extends StatelessWidget {
                                                   (statusSnapshot.data ?? 'waiting') == 'waiting';
                                               return _GameStatusRedirect(
                                                 isPlaying: statusSnapshot.data == 'playing' && allSeatsFilled,
+                                                isCompleted: statusSnapshot.data == 'completed',
                                                 tableName: tableName,
                                                 players: gamePlayers,
                                                 startingPoints: startingPoints,
@@ -688,6 +690,7 @@ class _PlayerSeat extends StatelessWidget {
 class _GameStatusRedirect extends StatefulWidget {
   const _GameStatusRedirect({
     required this.isPlaying,
+    required this.isCompleted,
     required this.tableName,
     required this.players,
     required this.startingPoints,
@@ -698,6 +701,7 @@ class _GameStatusRedirect extends StatefulWidget {
   });
 
   final bool isPlaying;
+  final bool isCompleted;
   final String tableName;
   final List<GamePlayer> players;
   final int startingPoints;
@@ -722,27 +726,34 @@ class _GameStatusRedirectState extends State<_GameStatusRedirect> {
   @override
   void didUpdateWidget(covariant _GameStatusRedirect oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isPlaying && !oldWidget.isPlaying) {
+    if ((widget.isPlaying && !oldWidget.isPlaying) ||
+        (widget.isCompleted && !oldWidget.isCompleted)) {
       _navigateIfNeeded();
     }
   }
 
   void _navigateIfNeeded() {
-    if (!widget.isPlaying || _hasNavigated) return;
+    if ((!widget.isPlaying && !widget.isCompleted) || _hasNavigated) return;
     _hasNavigated = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final destination = widget.isCompleted
+          ? GameResultPage(
+              tableId: widget.tableId,
+              tableName: widget.tableName,
+              repository: widget.repository ?? TableRepository(),
+              currentUserUid: widget.currentUserUid,
+            )
+          : InGamePage(
+              tableName: widget.tableName,
+              players: widget.players,
+              startingPoints: widget.startingPoints,
+              tableId: widget.tableId,
+              currentUserUid: widget.currentUserUid,
+              repository: widget.repository,
+            );
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => InGamePage(
-            tableName: widget.tableName,
-            players: widget.players,
-            startingPoints: widget.startingPoints,
-            tableId: widget.tableId,
-            currentUserUid: widget.currentUserUid,
-            repository: widget.repository,
-          ),
-        ),
+        MaterialPageRoute<void>(builder: (_) => destination),
       );
     });
   }
