@@ -94,7 +94,24 @@ service cloud.firestore {
               || request.resource.data.seats.get('north', null) == null)
           )
           || (
-            // 対局開始は、着席済みの参加者が全席充足を確認して状態だけを変更する場合に許可。
+            // 精算後、同じ卓で次の対局を始めるためにロビー状態へ戻す。
+            resource.data.status == 'completed'
+            && request.resource.data.status == 'waiting'
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'game', 'latestGameId', 'result', 'updatedAt'])
+            && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid))
+            && (
+              resource.data.seats.get('east', null) == request.auth.uid
+              || resource.data.seats.get('south', null) == request.auth.uid
+              || resource.data.seats.get('west', null) == request.auth.uid
+              || resource.data.seats.get('north', null) == request.auth.uid
+            )
+            && request.resource.data.get('game', null) == null
+            && request.resource.data.get('latestGameId', null) == null
+            && request.resource.data.get('result', null) == null
+          )
+          || (
+            // 対局開始は、着席済みの参加者が全席充足を確認して状態だけを変更する場合に許可.
             resource.data.status == 'waiting'
             && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['status', 'game', 'updatedAt'])
