@@ -28,11 +28,11 @@ void main() {
       expect(result.values.fold<double>(0, (sum, player) => sum + player.point), 0);
     });
 
-    test('同点の場合は順位を共有し、該当順位のウマを平均する', () {
+    test('同点の場合は対局開始時に最初に親が回る人を上位にする', () {
       final result = SettlementCalculator.calculate(
         scores: const {
-          'east': 35000,
           'south': 35000,
+          'east': 35000,
           'west': 30000,
           'north': 0,
         },
@@ -40,14 +40,16 @@ void main() {
         returnPoints: 30000,
         uma: const [30, 10, -10, -30],
         rounding: 'none',
+        dealerOrder: const ['east', 'south', 'west', 'north'],
       );
 
       expect(result['east']?.rank, 1);
-      expect(result['south']?.rank, 1);
-      expect(result['east']?.point, 35);
-      expect(result['south']?.point, 35);
+      expect(result['south']?.rank, 2);
+      expect(result['east']?.point, 55);
+      expect(result['south']?.point, 15);
       expect(result['west']?.rank, 3);
       expect(result['north']?.rank, 4);
+      expect(result.values.fold<double>(0, (sum, player) => sum + player.point), 0);
     });
 
     test('供託リーチ棒は一位のポイントに加算する', () {
