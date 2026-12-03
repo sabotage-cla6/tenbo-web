@@ -496,15 +496,29 @@ class FirestoreTableStore implements TableStore {
   }
   @override
   Stream<List<GameResultRecord>> watchGameResults(String tableId) {
-    return _firestore
-        .collection('tables')
-        .doc(tableId)
-        .collection('Game')
-        .orderBy('completedAt', descending: true)
-        .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => GameResultRecord.fromDocument(doc.id, doc.data()))
-            .toList());
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    return tableRef.snapshots().asyncMap((tableSnapshot) async {
+      final history = await tableRef
+          .collection('Game')
+          .orderBy('completedAt', descending: true)
+          .get();
+      final results = history.docs
+          .map((doc) => GameResultRecord.fromDocument(doc.id, doc.data()))
+          .toList();
+      // 旧バージョンでは最新結果を卓ドキュメント直下に保存していたため、
+      // Gameサブコレクションへの移行前も表示できるようにする。
+      final legacyResult = tableSnapshot.data()?['result'];
+      if (results.isEmpty && legacyResult is Map) {
+        results.add(GameResultRecord.fromDocument(
+          'legacy',
+          {
+            ...Map<String, dynamic>.from(legacyResult),
+            'tableName': tableSnapshot.data()?['name'] as String? ?? '',
+          },
+        ));
+      }
+      return results;
+    });
   }
 
   @override
@@ -834,6 +848,26 @@ class FirestoreTableStore implements TableStore {
       final seats = data?['seats'];
       if (!memberSnapshot.exists || seats is! Map || !seats.values.contains(uid)) {
         throw StateError('対局者だけがロビーへ戻れます。');
+      }
+      // 精算機能導入前の結果も、ロビーへ戻るタイミングでGame履歴へ移す。
+      final legacyResult = data?['result'];
+      if (legacyResult is Map) {
+        final settings = data?['settings'];
+        final legacyRef = tableRef.collection('Game').doc('legacy-' + tableId);
+        transaction.set(legacyRef, {
+          'tableId': tableId,
+          'tableName': data?['name'] as String? ?? '',
+          'playerCount': (data?['playerCount'] as num?)?.toInt() ?? 4,
+          'players': legacyResult['players'] is Map
+              ? Map<String, dynamic>.from(legacyResult['players'] as Map)
+              : <String, dynamic>{},
+          'settings': settings is Map
+              ? Map<String, dynamic>.from(settings)
+              : <String, dynamic>{},
+          'kyotakuSticks': (legacyResult['kyotakuSticks'] as num?)?.toInt() ?? 0,
+          'settledBy': legacyResult['settledBy'] as String? ?? uid,
+          'completedAt': legacyResult['completedAt'] ?? FieldValue.serverTimestamp(),
+        });
       }
       transaction.update(tableRef, {
         'status': 'waiting',
