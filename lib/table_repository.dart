@@ -69,6 +69,7 @@ class SettlementCalculator {
     required int returnPoints,
     required List<double> uma,
     required String rounding,
+    List<String> dealerOrder = const [],
     bool allowNegativePoints = true,
     int kyotakuSticks = 0,
   }) {
@@ -77,35 +78,37 @@ class SettlementCalculator {
       for (final entry in scores.entries)
         entry.key: allowNegativePoints ? entry.value : (entry.value < 0 ? 0 : entry.value),
     };
+    // 同点の場合は、対局開始時に最初に親が回る順（起家順）を優先する。
+    final dealerPriority = <String, int>{
+      for (var index = 0; index < dealerOrder.length; index++)
+        dealerOrder[index]: index,
+    };
+    final insertionPriority = <String, int>{
+      for (var index = 0; index < scores.keys.length; index++)
+        scores.keys.elementAt(index): index,
+    };
     final ordered = effectiveScores.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+      ..sort((a, b) {
+        final scoreComparison = b.value.compareTo(a.value);
+        if (scoreComparison != 0) return scoreComparison;
+        final aPriority = dealerPriority[a.key] ?? (dealerOrder.length + insertionPriority[a.key]!);
+        final bPriority = dealerPriority[b.key] ?? (dealerOrder.length + insertionPriority[b.key]!);
+        return aPriority.compareTo(bPriority);
+      });
     final oka = (returnPoints - startingPoints) * scores.length / 1000;
     final results = <String, SettlementPlayerResult>{};
-    var index = 0;
-    while (index < ordered.length) {
-      var end = index + 1;
-      while (end < ordered.length && ordered[end].value == ordered[index].value) {
-        end++;
-      }
+    for (var index = 0; index < ordered.length; index++) {
+      final entry = ordered[index];
       final rank = index + 1;
-      final tieCount = end - index;
-      var umaTotal = 0.0;
-      for (var position = index; position < end; position++) {
-        if (position < uma.length) umaTotal += uma[position];
-      }
-      final sharedUma = umaTotal / tieCount;
-      final sharedOka = rank == 1 ? (oka + kyotakuSticks) / tieCount : 0.0;
-      for (var position = index; position < end; position++) {
-        final entry = ordered[position];
-        final rawBase = (entry.value - returnPoints) / 1000;
-        final base = _applyRounding(rawBase, rounding);
-        results[entry.key] = SettlementPlayerResult(
-          score: scores[entry.key]!,
-          rank: rank,
-          point: base + sharedUma + sharedOka,
-        );
-      }
-      index = end;
+      final rawBase = (entry.value - returnPoints) / 1000;
+      final base = _applyRounding(rawBase, rounding);
+      final umaValue = index < uma.length ? uma[index] : 0.0;
+      final okaValue = rank == 1 ? oka + kyotakuSticks : 0.0;
+      results[entry.key] = SettlementPlayerResult(
+        score: scores[entry.key]!,
+        rank: rank,
+        point: base + umaValue + okaValue,
+      );
     }
     return results;
   }
@@ -694,6 +697,9 @@ class FirestoreTableStore implements TableStore {
         returnPoints: returnPoints,
         uma: uma,
         rounding: rounding,
+        dealerOrder: game['dealerOrder'] is List
+            ? (game['dealerOrder'] as List).whereType<String>().toList()
+            : playerUids,
         allowNegativePoints: settings['allowNegativePoints'] != false,
         kyotakuSticks: (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
       );
@@ -769,6 +775,8 @@ class FirestoreTableStore implements TableStore {
         'game': {
           'round': {'wind': 'east', 'number': 1, 'honba': 0, 'seq': 1},
           'kyotakuSticks': 0,
+          // 対局開始時の親順を保存し、精算時の同点判定に使用する。
+          'dealerOrder': seatedUids,
           'players': initialPlayers,
         },
         'updatedAt': FieldValue.serverTimestamp(),
