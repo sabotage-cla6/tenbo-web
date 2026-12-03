@@ -352,7 +352,7 @@ service cloud.firestore {
               )
             )
             || (
-              // 精算は、着席中の対局者が未処理の支払・局進行がない状態で一度だけ確定できる。
+              // 支払完了後、次局へ進める状態なら局進行前でも精算できる。
               resource.data.status == 'playing'
               && request.resource.data.status == 'completed'
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'result', 'updatedAt'])
@@ -364,7 +364,8 @@ service cloud.firestore {
                 || resource.data.seats.get('north', null) == request.auth.uid
               )
               && resource.data.game.get('pendingSettlement', null) == null
-              && resource.data.game.get('roundAdvance', null) == null
+              && resource.data.game.roundAdvance is map
+              && resource.data.game.roundAdvance.dealerContinues is bool
               && request.resource.data.result.settledBy == request.auth.uid
               && request.resource.data.result.players.keys().size() == resource.data.playerCount
               && request.resource.data.result.players.keys().hasOnly([
