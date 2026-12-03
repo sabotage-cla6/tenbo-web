@@ -438,11 +438,15 @@ service cloud.firestore {
           && (
             (
               get(/databases/$(database)/documents/tables/$(tableId)).data.status == 'playing'
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)).data.status == 'completed'
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)).data.latestGameId == gameId
               && request.resource.data.settledBy == request.auth.uid
             )
             || (
               // 旧形式で保存された直近結果を、次回ロビー復帰時に履歴へ移行する。
               get(/databases/$(database)/documents/tables/$(tableId)).data.status == 'completed'
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)).data.status == 'waiting'
+              && gameId == 'legacy-' + tableId
               && get(/databases/$(database)/documents/tables/$(tableId)).data.result is map
               && request.resource.data.settledBy
                 == get(/databases/$(database)/documents/tables/$(tableId)).data.result.settledBy
