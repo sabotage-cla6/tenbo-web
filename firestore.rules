@@ -111,7 +111,7 @@ service cloud.firestore {
             && request.resource.data.get('result', null) == null
           )
           || (
-            // 対局開始は、着席済みの参加者が全席充足を確認して状態だけを変更する場合に許可.
+            // 対局開始は、着席済みの参加者が全席充足を確認して状態だけを変更する場合に許可。
             resource.data.status == 'waiting'
             && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['status', 'game', 'updatedAt'])
