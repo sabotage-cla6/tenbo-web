@@ -783,14 +783,16 @@ class _ActionDockState extends State<_ActionDock> {
       children: [
         for (final action in actions)
           Material(
-            color: (action.title == '次局へ' && widget.onNextRound == null)
+            color: ((action.title == '次局へ' || action.title == '精算') && widget.onNextRound == null)
                 ? Colors.grey
                 : action.color,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
-              onTap: action.title == '次局へ'
-                  ? widget.onNextRound
-                  : () => widget.onAction(action.title),
+              onTap: (action.title == '次局へ' || action.title == '精算') && widget.onNextRound == null
+                  ? null
+                  : action.title == '次局へ'
+                      ? widget.onNextRound
+                      : () => widget.onAction(action.title),
               borderRadius: BorderRadius.circular(12),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
