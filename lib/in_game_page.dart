@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'game_result_page.dart';
 import 'table_repository.dart';
 import 'score_request_page.dart';
 
@@ -206,6 +207,14 @@ class InGamePage extends StatelessWidget {
   }
 
   Widget _buildPage(BuildContext context, GameState? gameState) {
+    if (gameState?.isCompleted == true && tableId != null) {
+      return GameResultPage(
+        tableId: tableId!,
+        tableName: tableName,
+        repository: _repository,
+        currentUserUid: currentUserUid,
+      );
+    }
     final displayPlayers = players.map((player) {
       final state = player.uid == null ? null : gameState?.players[player.uid];
       var currentWind = player.wind;
