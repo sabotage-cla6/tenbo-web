@@ -435,7 +435,21 @@ service cloud.firestore {
         allow get, list: if signedIn()
           && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid));
         allow create: if signedIn()
-          && get(/databases/$(database)/documents/tables/$(tableId)).data.status == 'playing'
+          && (
+            (
+              get(/databases/$(database)/documents/tables/$(tableId)).data.status == 'playing'
+              && request.resource.data.settledBy == request.auth.uid
+            )
+            || (
+              // 旧形式で保存された直近結果を、次回ロビー復帰時に履歴へ移行する。
+              get(/databases/$(database)/documents/tables/$(tableId)).data.status == 'completed'
+              && get(/databases/$(database)/documents/tables/$(tableId)).data.result is map
+              && request.resource.data.settledBy
+                == get(/databases/$(database)/documents/tables/$(tableId)).data.result.settledBy
+              && request.resource.data.players
+                == get(/databases/$(database)/documents/tables/$(tableId)).data.result.players
+            )
+          )
           && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid))
           && (
             get(/databases/$(database)/documents/tables/$(tableId)).data.seats.get('east', null) == request.auth.uid
@@ -444,7 +458,6 @@ service cloud.firestore {
             || get(/databases/$(database)/documents/tables/$(tableId)).data.seats.get('north', null) == request.auth.uid
           )
           && request.resource.data.tableId == tableId
-          && request.resource.data.settledBy == request.auth.uid
           && request.resource.data.players.keys().size()
             == get(/databases/$(database)/documents/tables/$(tableId)).data.playerCount
           && request.resource.data.players.keys().hasOnly([
