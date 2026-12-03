@@ -125,6 +125,17 @@ class MockTableStore extends Mock implements TableStore {
 
 void main() {
   group('GameState.fromMap', () {
+    test('完了した対局の状態を読み込む', () {
+      final state = GameState.fromMap({
+        'status': 'completed',
+        'round': {'wind': 'south', 'number': 4, 'honba': 0, 'seq': 1},
+        'kyotakuSticks': 0,
+        'players': const {},
+      });
+
+      expect(state.isCompleted, isTrue);
+    });
+
     test('局・本場・seq・供託・プレイヤー状態を読み込む', () {
       final state = GameState.fromMap({
         'round': {'wind': 'south', 'number': 2, 'honba': 1, 'seq': 3},
@@ -141,6 +152,39 @@ void main() {
       expect(state.kyotakuSticks, 2);
       expect(state.players['user-123']?.score, 24000);
       expect(state.players['user-123']?.isRiichi, isTrue);
+    });
+  });
+
+  group('GameResultRecord.fromDocument', () {
+    test('Gameサブコレクションの結果を読み込む', () {
+      final record = GameResultRecord.fromDocument('game-1', {
+        'tableName': '金曜夜セット麻雀',
+        'kyotakuSticks': 1,
+        'completedAt': DateTime(2026, 12, 3),
+        'players': {
+          'east': {
+            'displayName': '東プレイヤー',
+            'score': 40000,
+            'rank': 1,
+            'point': 60,
+          },
+          'south': {
+            'displayName': '南プレイヤー',
+            'score': 20000,
+            'rank': 2,
+            'point': -20,
+          },
+        },
+      });
+
+      expect(record.id, 'game-1');
+      expect(record.tableName, '金曜夜セット麻雀');
+      expect(record.kyotakuSticks, 1);
+      expect(record.players['east']?.displayName, '東プレイヤー');
+      expect(record.players['east']?.score, 40000);
+      expect(record.players['east']?.rank, 1);
+      expect(record.players['east']?.point, 60);
+      expect(record.completedAt, DateTime(2026, 12, 3));
     });
   });
 
