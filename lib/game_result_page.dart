@@ -47,44 +47,51 @@ class GameResultPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _resultPaper,
-      appBar: AppBar(
-        backgroundColor: _resultPaper,
-        foregroundColor: _resultInk,
-        title: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.emoji_events_outlined, color: _resultGold, size: 25),
-            SizedBox(width: 9),
-            Text('対局結果', style: TextStyle(fontWeight: FontWeight.bold)),
-          ],
-        ),
-      ),
-      body: StreamBuilder<String>(
-        stream: repository.watchStatus(tableId),
-        builder: (context, statusSnapshot) {
-          if (statusSnapshot.data == 'waiting') {
-            return FutureBuilder<TableInfo?>(
-              future: repository.findWaitingTableById(tableId),
-              builder: (context, tableSnapshot) {
-                if (!tableSnapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final table = tableSnapshot.data!;
-                return TableLobbyPage(
-                  tableId: table.id,
-                  tableName: table.name,
-                  playerCount: table.playerCount,
-                  settings: table.settings,
-                  ownerName: table.ownerName,
-                  currentUserUid: currentUserUid ?? repository.currentUserUid,
-                  repository: repository,
+    return StreamBuilder<String>(
+      stream: repository.watchStatus(tableId),
+      builder: (context, statusSnapshot) {
+        if (statusSnapshot.data == 'waiting') {
+          return FutureBuilder<TableInfo?>(
+            future: repository.findWaitingTableById(tableId),
+            builder: (context, tableSnapshot) {
+              if (tableSnapshot.hasError) {
+                return const Scaffold(
+                  body: Center(child: Text('卓情報を取得できませんでした。')),
                 );
-              },
-            );
-          }
-          return SafeArea(
+              }
+              if (!tableSnapshot.hasData) {
+                return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final table = tableSnapshot.data!;
+              return TableLobbyPage(
+                tableId: table.id,
+                tableName: table.name,
+                playerCount: table.playerCount,
+                settings: table.settings,
+                ownerName: table.ownerName,
+                currentUserUid: currentUserUid ?? repository.currentUserUid,
+                repository: repository,
+              );
+            },
+          );
+        }
+        return Scaffold(
+          backgroundColor: _resultPaper,
+          appBar: AppBar(
+            backgroundColor: _resultPaper,
+            foregroundColor: _resultInk,
+            title: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.emoji_events_outlined, color: _resultGold, size: 25),
+                SizedBox(width: 9),
+                Text('対局結果', style: TextStyle(fontWeight: FontWeight.bold)),
+              ],
+            ),
+          ),
+          body: SafeArea(
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),
@@ -144,9 +151,9 @@ class GameResultPage extends StatelessWidget {
                 ),
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
