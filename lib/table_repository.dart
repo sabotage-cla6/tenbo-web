@@ -92,7 +92,7 @@ class GameResultRecord {
           displayName: player['displayName'] as String? ?? 'ユーザー',
           score: (player['score'] as num?)?.toInt() ?? 0,
           rank: (player['rank'] as num?)?.toInt() ?? 0,
-          point: (player['point'] as num?)?.toDouble() ?? 0,
+          point: (player['point'] as num?)?.toDouble() ?? 0.0,
         );
       }
     }
