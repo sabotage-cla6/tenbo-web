@@ -80,6 +80,20 @@ class MockTableStore extends Mock implements TableStore {
       super.noSuchMethod(Invocation.method(#toggleRiichi, [tableId, uid]),
         returnValue: Future<void>.value()) as Future<void>;
   @override
+  Stream<List<GameResultRecord>> watchGameResults(String? tableId) =>
+      super.noSuchMethod(
+        Invocation.method(#watchGameResults, [tableId]),
+        returnValue: const Stream<List<GameResultRecord>>.empty(),
+      ) as Stream<List<GameResultRecord>>;
+
+  @override
+  Future<void> returnToLobby(String? tableId, String? uid) =>
+      super.noSuchMethod(
+        Invocation.method(#returnToLobby, [tableId, uid]),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
+
+  @override
   Future<void> startGame(String? tableId, String? uid) =>
       super.noSuchMethod(
         Invocation.method(#startGame, [tableId, uid]),
