@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'game_result_page.dart';
+import 'join_table_page.dart';
 import 'in_game_page.dart';
 import 'table_repository.dart';
 
@@ -738,9 +738,9 @@ class _GameStatusRedirectState extends State<_GameStatusRedirect> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final destination = widget.isCompleted
-          ? GameResultPage(
-              tableId: widget.tableId,
-              tableName: widget.tableName,
+          ? JoinTablePage(
+              historyTableId: widget.tableId,
+              historyTableName: widget.tableName,
               repository: widget.repository ?? TableRepository(),
               currentUserUid: widget.currentUserUid,
             )
