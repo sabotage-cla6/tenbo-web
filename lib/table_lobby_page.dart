@@ -787,21 +787,22 @@ class _GameHistorySection extends StatelessWidget {
     return StreamBuilder<String>(
       stream: repository.watchStatus(tableId),
       builder: (context, statusSnapshot) {
-        if (statusSnapshot.data != 'completed') return const SizedBox.shrink();
+        final isCompleted = statusSnapshot.data == 'completed';
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: () => _startNextGame(context),
-              icon: const Icon(Icons.replay),
-              label: const Text('同じ卓で次の対局を始める'),
-              style: FilledButton.styleFrom(
-                backgroundColor: _green,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 15),
+            if (isCompleted)
+              FilledButton.icon(
+                onPressed: () => _startNextGame(context),
+                icon: const Icon(Icons.replay),
+                label: const Text('同じ卓で次の対局を始める'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _green,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                ),
               ),
-            ),
             const SizedBox(height: 24),
             const Text(
               '対局履歴',
