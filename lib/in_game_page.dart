@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'join_table_page.dart';
+import 'table_lobby_page.dart';
 import 'table_repository.dart';
 import 'score_request_page.dart';
 
@@ -208,11 +208,14 @@ class InGamePage extends StatelessWidget {
 
   Widget _buildPage(BuildContext context, GameState? gameState) {
     if (gameState?.isCompleted == true && tableId != null) {
-      return JoinTablePage(
-        historyTableId: tableId!,
-        historyTableName: tableName,
-        repository: _repository,
+      return TableLobbyPage(
+        tableId: tableId!,
+        tableName: tableName,
+        playerCount: players.length,
+        settings: {'startingPoints': startingPoints},
+        ownerName: '',
         currentUserUid: currentUserUid,
+        repository: _repository,
       );
     }
     final displayPlayers = players.map((player) {
