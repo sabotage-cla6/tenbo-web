@@ -463,7 +463,6 @@ class TableLobbyPage extends StatelessWidget {
                                                   (statusSnapshot.data ?? 'waiting') == 'waiting';
                                               return _GameStatusRedirect(
                                                 isPlaying: statusSnapshot.data == 'playing' && allSeatsFilled,
-                                                isCompleted: statusSnapshot.data == 'completed',
                                                 tableName: tableName,
                                                 players: gamePlayers,
                                                 startingPoints: startingPoints,
@@ -694,7 +693,6 @@ class _PlayerSeat extends StatelessWidget {
 class _GameStatusRedirect extends StatefulWidget {
   const _GameStatusRedirect({
     required this.isPlaying,
-    required this.isCompleted,
     required this.tableName,
     required this.players,
     required this.startingPoints,
@@ -705,7 +703,6 @@ class _GameStatusRedirect extends StatefulWidget {
   });
 
   final bool isPlaying;
-  final bool isCompleted;
   final String tableName;
   final List<GamePlayer> players;
   final int startingPoints;
