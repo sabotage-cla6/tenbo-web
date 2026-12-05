@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'join_table_page.dart';
 import 'in_game_page.dart';
 import 'table_repository.dart';
 
@@ -502,6 +501,11 @@ class TableLobbyPage extends StatelessWidget {
                                           );
                                         },
                                       ),
+                                      _GameHistorySection(
+                                        tableId: tableId,
+                                        tableName: tableName,
+                                        repository: _repository,
+                                      ),
                                     ],
                                   );
                                 },
@@ -726,25 +730,17 @@ class _GameStatusRedirectState extends State<_GameStatusRedirect> {
   @override
   void didUpdateWidget(covariant _GameStatusRedirect oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((widget.isPlaying && !oldWidget.isPlaying) ||
-        (widget.isCompleted && !oldWidget.isCompleted)) {
+    if (widget.isPlaying && !oldWidget.isPlaying) {
       _navigateIfNeeded();
     }
   }
 
   void _navigateIfNeeded() {
-    if ((!widget.isPlaying && !widget.isCompleted) || _hasNavigated) return;
+    if (!widget.isPlaying || _hasNavigated) return;
     _hasNavigated = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final destination = widget.isCompleted
-          ? JoinTablePage(
-              historyTableId: widget.tableId,
-              historyTableName: widget.tableName,
-              repository: widget.repository ?? TableRepository(),
-              currentUserUid: widget.currentUserUid,
-            )
-          : InGamePage(
+      final destination = InGamePage(
               tableName: widget.tableName,
               players: widget.players,
               startingPoints: widget.startingPoints,
@@ -760,4 +756,174 @@ class _GameStatusRedirectState extends State<_GameStatusRedirect> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+
+class _GameHistorySection extends StatelessWidget {
+  const _GameHistorySection({
+    required this.tableId,
+    required this.tableName,
+    required this.repository,
+  });
+
+  final String tableId;
+  final String tableName;
+  final TableRepository repository;
+
+  Future<void> _startNextGame(BuildContext context) async {
+    try {
+      await repository.returnToLobby(tableId);
+    } catch (error) {
+      if (!context.mounted) return;
+      final message = error is StateError
+          ? error.message.toString()
+          : '次の対局の準備に失敗しました。';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<String>(
+      stream: repository.watchStatus(tableId),
+      builder: (context, statusSnapshot) {
+        if (statusSnapshot.data != 'completed') return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () => _startNextGame(context),
+              icon: const Icon(Icons.replay),
+              label: const Text('同じ卓で次の対局を始める'),
+              style: FilledButton.styleFrom(
+                backgroundColor: _green,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 15),
+              ),
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              '対局履歴',
+              style: TextStyle(
+                color: _ink,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(tableName,
+                style: const TextStyle(color: Colors.black54, fontSize: 13)),
+            const SizedBox(height: 12),
+            StreamBuilder<List<GameResultRecord>>(
+              stream: repository.watchGameResults(tableId),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Text('対局履歴を取得できませんでした。');
+                }
+                if (!snapshot.hasData) {
+                  return const Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                final results = snapshot.data!;
+                if (results.isEmpty) {
+                  return const Text('対局結果はまだありません。',
+                      style: TextStyle(color: Colors.black54));
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var index = 0; index < results.length; index++)
+                      _GameHistoryCard(
+                        record: results[index],
+                        gameNumber: results.length - index,
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _GameHistoryCard extends StatelessWidget {
+  const _GameHistoryCard({required this.record, required this.gameNumber});
+
+  final GameResultRecord record;
+  final int gameNumber;
+
+  String _formatScore(int score) => score.toString().replaceAllMapped(
+        RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),
+        (_) => ',',
+      );
+
+  String _formatPoint(double point) {
+    final value = point == point.roundToDouble()
+        ? point.toInt().toString()
+        : point.toStringAsFixed(1);
+    return point > 0 ? '+$value' : value;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final players = record.players.entries.toList()
+      ..sort((a, b) => a.value.rank.compareTo(b.value.rank));
+    return Card(
+      color: Colors.white,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFFE1E6DF)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '第${gameNumber}回の対局',
+              style: const TextStyle(
+                color: _ink,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            if (record.completedAt != null)
+              Text(
+                '${record.completedAt!.year}/${record.completedAt!.month.toString().padLeft(2, '0')}/${record.completedAt!.day.toString().padLeft(2, '0')}',
+                style: const TextStyle(color: Colors.black45, fontSize: 12),
+              ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                horizontalMargin: 4,
+                columnSpacing: 16,
+                columns: const [
+                  DataColumn(label: Text('順位')),
+                  DataColumn(label: Text('プレイヤー')),
+                  DataColumn(label: Text('素点'), numeric: true),
+                  DataColumn(label: Text('最終ポイント'), numeric: true),
+                ],
+                rows: [
+                  for (final entry in players)
+                    DataRow(cells: [
+                      DataCell(Text('${entry.value.rank}位')),
+                      DataCell(Text(entry.value.displayName)),
+                      DataCell(Text(_formatScore(entry.value.score))),
+                      DataCell(Text(_formatPoint(entry.value.point))),
+                    ]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
