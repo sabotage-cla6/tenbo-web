@@ -181,7 +181,7 @@ class _JoinTablePageState extends State<JoinTablePage> {
     final players = record.players.entries.toList()
       ..sort((a, b) => a.value.rank.compareTo(b.value.rank));
     String formatScore(int score) => score.toString().replaceAllMapped(
-      RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
       (_) => ',',
     );
     String formatPoint(double point) {
