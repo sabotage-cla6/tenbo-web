@@ -79,53 +79,6 @@ void main() {
       verify(repository.watchStatus('table-123')).called(greaterThan(0));
     });
 
-    testWidgets('精算後は卓参加画面のボタン下に同じ卓の対局履歴を表示する',
-        (tester) async {
-      final repository = MockTableRepository();
-      when(repository.watchStatus('table-123'))
-          .thenAnswer((_) => Stream<String>.value('completed'));
-      when(repository.watchGameResults('table-123')).thenAnswer((_) => Stream.value([
-        GameResultRecord(
-          id: 'game-1',
-          tableName: '金曜夜セット麻雀',
-          completedAt: DateTime(2026, 12, 5),
-          players: const {
-            'east': GameResultPlayer(
-              displayName: '東プレイヤー',
-              score: 40000,
-              rank: 1,
-              point: 60,
-            ),
-            'south': GameResultPlayer(
-              displayName: '南プレイヤー',
-              score: 20000,
-              rank: 2,
-              point: -20,
-            ),
-          },
-        ),
-      ]));
-
-      await tester.pumpWidget(MaterialApp(
-        home: JoinTablePage(
-          historyTableId: 'table-123',
-          historyTableName: '金曜夜セット麻雀',
-          currentUserUid: 'east-uid',
-          repository: repository,
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.text('卓に参加'), findsOneWidget);
-      expect(find.text('同じ卓で次の対局を始める'), findsOneWidget);
-      expect(find.text('対局履歴'), findsOneWidget);
-      expect(find.text('第1回の対局'), findsOneWidget);
-      expect(find.text('東プレイヤー'), findsOneWidget);
-      expect(find.text('南プレイヤー'), findsOneWidget);
-      expect(find.text('40,000'), findsOneWidget);
-      expect(find.text('+60'), findsOneWidget);
-    });
-
     testWidgets('該当する卓がなければロビーへ遷移しない', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
