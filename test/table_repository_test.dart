@@ -76,6 +76,13 @@ class MockTableStore extends Mock implements TableStore {
       super.noSuchMethod(Invocation.method(#watchGameState, [tableId]),
         returnValue: const Stream<GameState>.empty()) as Stream<GameState>;
   @override
+  Future<void> advanceRound(String? tableId, String? uid) =>
+      super.noSuchMethod(
+        Invocation.method(#advanceRound, [tableId, uid]),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
+
+  @override
   Future<void> toggleRiichi(String? tableId, String? uid) =>
       super.noSuchMethod(Invocation.method(#toggleRiichi, [tableId, uid]),
         returnValue: Future<void>.value()) as Future<void>;
@@ -219,6 +226,7 @@ void main() {
     when(store.toggleRiichi(any, any)).thenAnswer((_) async {});
     when(store.randomizeSeats(any, any, any)).thenAnswer((_) async {});
     when(store.chooseDealer(any, any, any)).thenAnswer((_) async {});
+    when(store.advanceRound(any, any)).thenAnswer((_) async {});
   });
 
   group('TableRepository.createTable', () {
