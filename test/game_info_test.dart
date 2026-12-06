@@ -16,6 +16,9 @@ void main() {
           'uma': [20, 0, -20],
         },
         'status': 'playing',
+        'result': {
+          'players': {'user-east': {'score': 40000, 'rank': 1, 'point': 60}},
+        },
         'seats': {
           'east': 'user-east',
           'south': 'user-south',
