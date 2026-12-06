@@ -17,7 +17,9 @@ class GameInfo {
     required Map<String, dynamic> state,
     this.createdAt,
     this.updatedAt,
-  })  : settings = Map<String, dynamic>.from(settings),
+    Map<String, dynamic>? result,
+  })  : result = result == null ? null : Map<String, dynamic>.from(result),
+        settings = Map<String, dynamic>.from(settings),
         seats = Map<String, String?>.from(seats),
         state = Map<String, dynamic>.from(state);
 
@@ -41,6 +43,9 @@ class GameInfo {
   ///
   /// GameState.fromMap に渡せる形式で保持する。
   final Map<String, dynamic> state;
+
+  /// 精算結果。対局終了後も履歴として保持する。
+  final Map<String, dynamic>? result;
 
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -66,6 +71,9 @@ class GameInfo {
       state: rawState is Map
           ? Map<String, dynamic>.from(rawState)
           : const <String, dynamic>{},
+      result: data['result'] is Map
+          ? Map<String, dynamic>.from(data['result'] as Map)
+          : null,
       createdAt: _dateTimeFrom(data['createdAt']),
       updatedAt: _dateTimeFrom(data['updatedAt']),
     );
@@ -93,6 +101,7 @@ class GameInfo {
         'status': status,
         'seats': Map<String, String?>.from(seats),
         'state': Map<String, dynamic>.from(state),
+        if (result != null) 'result': Map<String, dynamic>.from(result!),
         if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
         if (updatedAt != null) 'updatedAt': Timestamp.fromDate(updatedAt!),
       };
