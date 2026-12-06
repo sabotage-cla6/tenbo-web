@@ -50,6 +50,11 @@ void main() {
       expect(info.state['pendingSettlement']['kyotakuAmount'], 2000);
       expect(info.createdAt, createdAt);
       expect(info.updatedAt, isNull);
+
+      final gameStateMap = info.toGameStateMap();
+      expect(gameStateMap['status'], 'playing');
+      expect(gameStateMap['seats']['east'], 'user-east');
+      expect(gameStateMap['round']['wind'], 'south');
     });
 
     test('不足しているフィールドには初期値を設定する', () {
