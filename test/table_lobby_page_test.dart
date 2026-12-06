@@ -67,7 +67,8 @@ void main() {
 
       expect(find.text('対局開始待ち'), findsOneWidget);
       expect(find.text('参加者募集中'), findsOneWidget);
-      expect(find.text('テスト卓'), findsOneWidget);
+      // 卓名はロビー見出しと対局履歴の両方に表示される。
+      expect(find.text('テスト卓'), findsNWidgets(2));
       expect(find.text('卓ID'), findsOneWidget);
       expect(find.text('table-123'), findsOneWidget);
       expect(find.text('4人麻雀 ・ 25,000点持ち ・ 30,000点返し'), findsOneWidget);
