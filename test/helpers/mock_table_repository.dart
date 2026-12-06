@@ -7,6 +7,14 @@ import 'package:mockito/mockito.dart';
 import 'package:tenbo_web/table_repository.dart';
 
 class MockTableRepository extends Mock implements TableRepository {
+  MockTableRepository() {
+    // 履歴表示を追加したことでロビー画面から常に呼ばれる監視Streamを既定値で用意する。
+    when(watchStatus(any)).thenAnswer((_) => Stream<String>.value('waiting'));
+    when(watchGameResults(any)).thenAnswer(
+      (_) => Stream<List<GameResultRecord>>.value(const []),
+    );
+  }
+
   @override
   String? get currentUserUid =>
       super.noSuchMethod(Invocation.getter(#currentUserUid), returnValue: null)
