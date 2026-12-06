@@ -262,6 +262,7 @@ class TableInfo {
     required this.ownerName,
     required this.playerCount,
     required this.settings,
+    this.currentGameId,
   });
 
   final String id;
@@ -269,6 +270,8 @@ class TableInfo {
   final String ownerName;
   final int playerCount;
   final Map<String, dynamic> settings;
+  /// 卓で現在選択されている待機中または対局中のゲームID。
+  final String? currentGameId;
 
   factory TableInfo.fromDocument(String id, Map<String, dynamic> data) {
     final rawSettings = data['settings'];
@@ -282,6 +285,7 @@ class TableInfo {
       settings: rawSettings is Map
           ? Map<String, dynamic>.from(rawSettings)
           : const <String, dynamic>{},
+      currentGameId: data['currentGameId'] as String?,
     );
   }
 }
