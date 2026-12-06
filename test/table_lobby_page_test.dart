@@ -383,5 +383,49 @@ void main() {
       expect(find.text('ロビーを開く'), findsOneWidget);
       expect(find.text('対局開始待ち'), findsNothing);
     });
+
+    testWidgets('対局履歴をプレイヤー別の一覧で表示し、合計を固定表示する', (tester) async {
+      final repository = MockTableRepository();
+      when(repository.watchStatus('table-123'))
+          .thenAnswer((_) => Stream.value('waiting'));
+      when(repository.watchGameResults('table-123')).thenAnswer((_) => Stream.value([
+            GameResultRecord(
+              id: 'game-2',
+              completedAt: null,
+              players: const {
+                'a': GameResultPlayer(displayName: 'プレイヤー1', score: 25100, rank: 1, point: 100),
+                'b': GameResultPlayer(displayName: 'プレイヤー2', score: 25050, rank: 2, point: 50),
+                'c': GameResultPlayer(displayName: 'プレイヤー3', score: 24950, rank: 3, point: -50),
+                'd': GameResultPlayer(displayName: 'プレイヤー4', score: 24900, rank: 4, point: -100),
+              },
+            ),
+            GameResultRecord(
+              id: 'game-1',
+              completedAt: null,
+              players: const {
+                'a': GameResultPlayer(displayName: 'プレイヤー1', score: 25050, rank: 1, point: 50),
+                'b': GameResultPlayer(displayName: 'プレイヤー2', score: 25025, rank: 2, point: 25),
+                'c': GameResultPlayer(displayName: 'プレイヤー3', score: 24975, rank: 3, point: -25),
+                'd': GameResultPlayer(displayName: 'プレイヤー4', score: 24950, rank: 4, point: -50),
+              },
+            ),
+          ]));
+
+      await tester.pumpWidget(buildLobby(repository: repository));
+      await tester.pump();
+
+      expect(find.text('プレイヤー1'), findsOneWidget);
+      expect(find.text('プレイヤー2'), findsOneWidget);
+      expect(find.text('プレイヤー3'), findsOneWidget);
+      expect(find.text('プレイヤー4'), findsOneWidget);
+      expect(find.text('合計'), findsOneWidget);
+      expect(find.text('150'), findsOneWidget);
+      expect(find.text('75'), findsOneWidget);
+      expect(find.text('-75'), findsOneWidget);
+      expect(find.text('-150'), findsOneWidget);
+      expect(find.text('第2戦'), findsOneWidget);
+      expect(find.text('第1戦'), findsOneWidget);
+      expect(find.text('修正'), findsNWidgets(2));
+    });
   });
 }
