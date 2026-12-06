@@ -62,17 +62,7 @@ class GameInfo {
           ? Map<String, dynamic>.from(rawSettings)
           : const <String, dynamic>{},
       status: data['status'] as String? ?? 'waiting',
-      seats: {
-        if (rawSeats is Map)
-          for (final entry in rawSeats.entries)
-            entry.key.toString(): entry.value as String?,
-        ...{
-          'east': null,
-          'south': null,
-          'west': null,
-          'north': null,
-        }..removeWhere((key, _) => rawSeats is Map && rawSeats.containsKey(key)),
-      },
+      seats: _seatsFrom(rawSeats),
       state: rawState is Map
           ? Map<String, dynamic>.from(rawState)
           : const <String, dynamic>{},
@@ -96,6 +86,22 @@ class GameInfo {
         if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
         if (updatedAt != null) 'updatedAt': Timestamp.fromDate(updatedAt!),
       };
+
+
+  static Map<String, String?> _seatsFrom(Object? rawSeats) {
+    final seats = <String, String?>{
+      'east': null,
+      'south': null,
+      'west': null,
+      'north': null,
+    };
+    if (rawSeats is Map) {
+      for (final entry in rawSeats.entries) {
+        seats[entry.key.toString()] = entry.value as String?;
+      }
+    }
+    return seats;
+  }
 
   static DateTime? _dateTimeFrom(Object? value) {
     if (value is Timestamp) return value.toDate();
