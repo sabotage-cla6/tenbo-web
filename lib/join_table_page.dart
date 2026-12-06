@@ -104,7 +104,9 @@ class _JoinTablePageState extends State<JoinTablePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => _buildJoinScaffold();
+
+  Widget _buildJoinScaffold() => Scaffold(
         appBar: AppBar(
           backgroundColor: _paper,
           foregroundColor: _ink,

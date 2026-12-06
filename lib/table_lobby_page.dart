@@ -500,6 +500,11 @@ class TableLobbyPage extends StatelessWidget {
                                           );
                                         },
                                       ),
+                                      _GameHistorySection(
+                                        tableId: tableId,
+                                        tableName: tableName,
+                                        repository: _repository,
+                                      ),
                                     ],
                                   );
                                 },
@@ -732,21 +737,314 @@ class _GameStatusRedirectState extends State<_GameStatusRedirect> {
     _hasNavigated = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final destination = InGamePage(
+              tableName: widget.tableName,
+              players: widget.players,
+              startingPoints: widget.startingPoints,
+              tableId: widget.tableId,
+              currentUserUid: widget.currentUserUid,
+              repository: widget.repository,
+            );
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => InGamePage(
-            tableName: widget.tableName,
-            players: widget.players,
-            startingPoints: widget.startingPoints,
-            tableId: widget.tableId,
-            currentUserUid: widget.currentUserUid,
-            repository: widget.repository,
-          ),
-        ),
+        MaterialPageRoute<void>(builder: (_) => destination),
       );
     });
   }
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+
+class _GameHistorySection extends StatelessWidget {
+  const _GameHistorySection({
+    required this.tableId,
+    required this.tableName,
+    required this.repository,
+  });
+
+  final String tableId;
+  final String tableName;
+  final TableRepository repository;
+
+  Future<void> _startNextGame(BuildContext context) async {
+    try {
+      await repository.returnToLobby(tableId);
+    } catch (error) {
+      if (!context.mounted) return;
+      final message = error is StateError
+          ? error.message.toString()
+          : '次の対局の準備に失敗しました。';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  String _formatPoint(double point) {
+    return point == point.roundToDouble()
+        ? point.toInt().toString()
+        : point.toStringAsFixed(1);
+  }
+
+  Widget _historyCell(
+    String value, {
+    required Alignment align,
+    bool bold = false,
+    bool muted = false,
+  }) {
+    return Align(
+      alignment: align,
+      child: muted
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                border: Border.all(color: const Color(0xFFB9C9BE)),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                value,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.black38,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            )
+          : Text(
+        value,
+        textAlign: align == Alignment.centerRight
+            ? TextAlign.right
+            : align == Alignment.center
+                ? TextAlign.center
+                : TextAlign.left,
+        style: TextStyle(
+          color: muted ? Colors.black38 : _ink,
+          fontSize: 13,
+          fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMatrixRow({
+    required List<String> playerUids,
+    required Map<String, GameResultPlayer> players,
+    required String label,
+    required double width,
+    required bool isTotal,
+    bool showEdit = false,
+  }) {
+    final cells = <Widget>[
+      _historyCell(label, align: Alignment.centerLeft, bold: true),
+      for (final uid in playerUids)
+        _historyCell(
+          players.containsKey(uid)
+              ? _formatPoint(players[uid]!.point)
+              : '-',
+          align: Alignment.centerRight,
+          bold: isTotal,
+        ),
+      _historyCell(showEdit ? '修正' : '', align: Alignment.center, muted: showEdit),
+    ];
+    return SizedBox(
+      width: width,
+      child: Table(
+        columnWidths: {
+          0: const FixedColumnWidth(88),
+          for (var i = 0; i < playerUids.length; i++)
+            i + 1: const FixedColumnWidth(112),
+          playerUids.length + 1: const FixedColumnWidth(72),
+        },
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          TableRow(
+            decoration: BoxDecoration(
+              color: isTotal ? const Color(0xFFE8EFE9) : Colors.transparent,
+            ),
+            children: [
+              for (final cell in cells)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                  child: cell,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<String>(
+      stream: repository.watchStatus(tableId),
+      builder: (context, statusSnapshot) {
+        final isCompleted = statusSnapshot.data == 'completed';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 16),
+            if (isCompleted)
+              FilledButton.icon(
+                onPressed: () => _startNextGame(context),
+                icon: const Icon(Icons.replay),
+                label: const Text('同じ卓で次の対局を始める'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _green,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                ),
+              ),
+            const SizedBox(height: 24),
+            const Text(
+              '対局履歴',
+              style: TextStyle(
+                color: _ink,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(tableName,
+                style: const TextStyle(color: Colors.black54, fontSize: 13)),
+            const SizedBox(height: 12),
+            StreamBuilder<List<GameResultRecord>>(
+              stream: repository.watchGameResults(tableId),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Text('対局履歴を取得できませんでした。');
+                }
+                if (!snapshot.hasData) {
+                  return const Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                final results = snapshot.data!;
+                if (results.isEmpty) {
+                  return const Text('対局結果はまだありません。',
+                      style: TextStyle(color: Colors.black54));
+                }
+
+                // 同じ卓のプレイヤーを列として固定し、各対局のポイントを横並びにする。
+                final playerUids = <String>[];
+                for (final result in results) {
+                  final entries = result.players.entries.toList()
+                    ..sort((a, b) => a.value.rank.compareTo(b.value.rank));
+                  for (final entry in entries) {
+                    if (!playerUids.contains(entry.key)) {
+                      playerUids.add(entry.key);
+                    }
+                  }
+                }
+                final latestPlayers = results.first.players;
+                final totalPoints = <String, GameResultPlayer>{};
+                for (final uid in playerUids) {
+                  final matching = results
+                      .map((result) => result.players[uid])
+                      .whereType<GameResultPlayer>()
+                      .toList();
+                  if (matching.isNotEmpty) {
+                    final first = matching.first;
+                    totalPoints[uid] = GameResultPlayer(
+                      displayName: first.displayName,
+                      score: 0,
+                      rank: 0,
+                      point: matching.fold<double>(
+                        0,
+                        (sum, player) => sum + player.point,
+                      ),
+                    );
+                  }
+                }
+
+                final tableWidth = 88.0 + playerUids.length * 112.0 + 72.0;
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: tableWidth,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // プレイヤー名と合計は履歴スクロール領域の外に置いて固定する。
+                        Table(
+                          columnWidths: {
+                            0: const FixedColumnWidth(88),
+                            for (var i = 0; i < playerUids.length; i++)
+                              i + 1: const FixedColumnWidth(112),
+                            playerUids.length + 1: const FixedColumnWidth(72),
+                          },
+                          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                          children: [
+                            TableRow(
+                              decoration: const BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(color: Color(0xFFD8E0D9)),
+                                ),
+                              ),
+                              children: [
+                                for (final cell in [
+                                  _historyCell('プレイヤー', align: Alignment.centerLeft, bold: true),
+                                  for (final uid in playerUids)
+                                    _historyCell(
+                                      latestPlayers[uid]?.displayName ??
+                                          results
+                                              .map((result) => result.players[uid]?.displayName)
+                                              .whereType<String>()
+                                              .first,
+                                      align: Alignment.centerRight,
+                                      bold: true,
+                                    ),
+                                  _historyCell('', align: Alignment.center),
+                                ])
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                    child: cell,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        _buildMatrixRow(
+                          playerUids: playerUids,
+                          players: totalPoints,
+                          label: '合計',
+                          width: tableWidth,
+                          isTotal: true,
+                        ),
+                        const Divider(height: 1, color: Color(0xFFD8E0D9)),
+                        SizedBox(
+                          height: 280,
+                          child: SingleChildScrollView(
+                            child: Column(
+                              children: [
+                                for (var index = 0; index < results.length; index++)
+                                  Column(
+                                    children: [
+                                      _buildMatrixRow(
+                                        playerUids: playerUids,
+                                        players: results[index].players,
+                                        label: '第${results.length - index}戦',
+                                        width: tableWidth,
+                                        isTotal: false,
+                                        showEdit: true,
+                                      ),
+                                      const Divider(height: 1, color: Color(0xFFE7EBE7)),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
 }

@@ -7,6 +7,14 @@ import 'package:mockito/mockito.dart';
 import 'package:tenbo_web/table_repository.dart';
 
 class MockTableRepository extends Mock implements TableRepository {
+  MockTableRepository() {
+    // 履歴表示を追加したことでロビー画面から常に呼ばれる監視Streamを既定値で用意する。
+    when(watchStatus(any)).thenAnswer((_) => Stream<String>.value('waiting'));
+    when(watchGameResults(any)).thenAnswer(
+      (_) => Stream<List<GameResultRecord>>.value(const []),
+    );
+  }
+
   @override
   String? get currentUserUid =>
       super.noSuchMethod(Invocation.getter(#currentUserUid), returnValue: null)
@@ -42,6 +50,18 @@ class MockTableRepository extends Mock implements TableRepository {
     Invocation.method(#watchGameState, [tableId]),
     returnValue: const Stream<GameState>.empty(),
   ) as Stream<GameState>;
+
+  @override
+  Stream<List<GameResultRecord>> watchGameResults(String? tableId) => super.noSuchMethod(
+    Invocation.method(#watchGameResults, [tableId]),
+    returnValue: const Stream<List<GameResultRecord>>.empty(),
+  ) as Stream<List<GameResultRecord>>;
+
+  @override
+  Future<void> returnToLobby(String? tableId) => super.noSuchMethod(
+    Invocation.method(#returnToLobby, [tableId]),
+    returnValue: Future<void>.value(),
+  ) as Future<void>;
 
   @override
   Future<void> toggleRiichi(String? tableId) => super.noSuchMethod(

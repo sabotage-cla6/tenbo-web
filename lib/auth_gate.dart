@@ -35,7 +35,7 @@ class AuthGate extends StatelessWidget {
 }
 
 
-/// ログイン後、自分が参加している対局中の卓があれば再開する。
+/// ログイン後、自分が参加している対局中・精算直後の卓があれば再開する。
 class AuthenticatedHomeGate extends StatefulWidget {
   const AuthenticatedHomeGate({
     required this.uid,

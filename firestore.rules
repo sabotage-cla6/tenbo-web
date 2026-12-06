@@ -94,6 +94,23 @@ service cloud.firestore {
               || request.resource.data.seats.get('north', null) == null)
           )
           || (
+            // 精算後、同じ卓で次の対局を始めるためにロビー状態へ戻す。
+            resource.data.status == 'completed'
+            && request.resource.data.status == 'waiting'
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'game', 'latestGameId', 'result', 'updatedAt'])
+            && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid))
+            && (
+              resource.data.seats.get('east', null) == request.auth.uid
+              || resource.data.seats.get('south', null) == request.auth.uid
+              || resource.data.seats.get('west', null) == request.auth.uid
+              || resource.data.seats.get('north', null) == request.auth.uid
+            )
+            && request.resource.data.get('game', null) == null
+            && request.resource.data.get('latestGameId', null) == null
+            && request.resource.data.get('result', null) == null
+          )
+          || (
             // 対局開始は、着席済みの参加者が全席充足を確認して状態だけを変更する場合に許可。
             resource.data.status == 'waiting'
             && request.resource.data.diff(resource.data).affectedKeys()
@@ -355,7 +372,7 @@ service cloud.firestore {
               // 支払完了後、次局へ進める状態なら局進行前でも精算できる。
               resource.data.status == 'playing'
               && request.resource.data.status == 'completed'
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'result', 'updatedAt'])
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'latestGameId', 'result', 'updatedAt'])
               && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid))
               && (
                 resource.data.seats.get('east', null) == request.auth.uid
@@ -366,9 +383,11 @@ service cloud.firestore {
               && resource.data.game.get('pendingSettlement', null) == null
               && resource.data.game.roundAdvance is map
               && resource.data.game.roundAdvance.dealerContinues is bool
-              && request.resource.data.result.settledBy == request.auth.uid
-              && request.resource.data.result.players.keys().size() == resource.data.playerCount
-              && request.resource.data.result.players.keys().hasOnly([
+              && request.resource.data.latestGameId is string
+              && existsAfter(/databases/$(database)/documents/tables/$(tableId)/Game/$(request.resource.data.latestGameId))
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)/Game/$(request.resource.data.latestGameId)).data.settledBy == request.auth.uid
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)/Game/$(request.resource.data.latestGameId)).data.players.keys().size() == resource.data.playerCount
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)/Game/$(request.resource.data.latestGameId)).data.players.keys().hasOnly([
                 resource.data.seats.get('east', null),
                 resource.data.seats.get('south', null),
                 resource.data.seats.get('west', null),
@@ -408,6 +427,49 @@ service cloud.firestore {
           );
 
         // 参加情報の変更・削除は別機能として扱う。
+        allow update, delete: if false;
+      }
+
+      // 対局結果は卓配下に対局単位で保存し、参加者だけが閲覧できる。
+      match /Game/{gameId} {
+        allow get, list: if signedIn()
+          && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid));
+        allow create: if signedIn()
+          && (
+            (
+              get(/databases/$(database)/documents/tables/$(tableId)).data.status == 'playing'
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)).data.status == 'completed'
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)).data.latestGameId == gameId
+              && request.resource.data.settledBy == request.auth.uid
+            )
+            || (
+              // 旧形式で保存された直近結果を、次回ロビー復帰時に履歴へ移行する。
+              get(/databases/$(database)/documents/tables/$(tableId)).data.status == 'completed'
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)).data.status == 'waiting'
+              && gameId == 'legacy-' + tableId
+              && get(/databases/$(database)/documents/tables/$(tableId)).data.result is map
+              && request.resource.data.settledBy
+                == get(/databases/$(database)/documents/tables/$(tableId)).data.result.settledBy
+              && request.resource.data.players
+                == get(/databases/$(database)/documents/tables/$(tableId)).data.result.players
+            )
+          )
+          && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid))
+          && (
+            get(/databases/$(database)/documents/tables/$(tableId)).data.seats.get('east', null) == request.auth.uid
+            || get(/databases/$(database)/documents/tables/$(tableId)).data.seats.get('south', null) == request.auth.uid
+            || get(/databases/$(database)/documents/tables/$(tableId)).data.seats.get('west', null) == request.auth.uid
+            || get(/databases/$(database)/documents/tables/$(tableId)).data.seats.get('north', null) == request.auth.uid
+          )
+          && request.resource.data.tableId == tableId
+          && request.resource.data.players.keys().size()
+            == get(/databases/$(database)/documents/tables/$(tableId)).data.playerCount
+          && request.resource.data.players.keys().hasOnly([
+            get(/databases/$(database)/documents/tables/$(tableId)).data.seats.get('east', null),
+            get(/databases/$(database)/documents/tables/$(tableId)).data.seats.get('south', null),
+            get(/databases/$(database)/documents/tables/$(tableId)).data.seats.get('west', null),
+            get(/databases/$(database)/documents/tables/$(tableId)).data.seats.get('north', null)
+          ]);
         allow update, delete: if false;
       }
     }

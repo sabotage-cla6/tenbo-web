@@ -72,7 +72,8 @@ void main() {
 
       expect(registeredTableId, 'table-123');
       expect(find.byType(TableLobbyPage), findsOneWidget);
-      expect(find.text('金曜夜セット麻雀'), findsOneWidget);
+      // 卓名はロビー見出しと対局履歴の両方に表示される。
+      expect(find.text('金曜夜セット麻雀'), findsNWidgets(2));
       expect(find.text('table-123'), findsOneWidget);
       expect(find.text('作成者'), findsOneWidget);
       expect(find.text('参加者2'), findsOneWidget);

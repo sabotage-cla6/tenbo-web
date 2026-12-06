@@ -49,6 +49,68 @@ class RoundProgression {
     return {'round': round, 'seats': seats};
   }
 }
+class GameResultPlayer {
+  const GameResultPlayer({
+    required this.displayName,
+    required this.score,
+    required this.rank,
+    required this.point,
+  });
+
+  final String displayName;
+  final int score;
+  final int rank;
+  final double point;
+}
+
+class GameResultRecord {
+  const GameResultRecord({
+    required this.id,
+    required this.players,
+    required this.completedAt,
+    this.tableName = '',
+    this.kyotakuSticks = 0,
+  });
+
+  final String id;
+  final Map<String, GameResultPlayer> players;
+  final DateTime? completedAt;
+  final String tableName;
+  final int kyotakuSticks;
+
+  factory GameResultRecord.fromDocument(
+    String id,
+    Map<String, dynamic> data,
+  ) {
+    final rawPlayers = data['players'];
+    final players = <String, GameResultPlayer>{};
+    if (rawPlayers is Map) {
+      for (final entry in rawPlayers.entries) {
+        if (entry.value is! Map) continue;
+        final player = Map<String, dynamic>.from(entry.value as Map);
+        players[entry.key.toString()] = GameResultPlayer(
+          displayName: player['displayName'] as String? ?? 'ユーザー',
+          score: (player['score'] as num?)?.toInt() ?? 0,
+          rank: (player['rank'] as num?)?.toInt() ?? 0,
+          point: (player['point'] as num?)?.toDouble() ?? 0.0,
+        );
+      }
+    }
+    final rawCompletedAt = data['completedAt'];
+    return GameResultRecord(
+      id: id,
+      players: players,
+      completedAt: rawCompletedAt is Timestamp
+          ? rawCompletedAt.toDate()
+          : rawCompletedAt is DateTime
+              ? rawCompletedAt
+              : null,
+      tableName: data['tableName'] as String? ?? '',
+      kyotakuSticks: (data['kyotakuSticks'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class SettlementPlayerResult {
   const SettlementPlayerResult({
     required this.score,
@@ -134,7 +196,7 @@ class GamePlayerState {
   final bool isRiichi;
 }
 class GameState {
-  const GameState({required this.round, required this.kyotakuSticks, required this.players, this.pendingWinnerUid, this.pendingPayments = const {}, this.pendingIsTsumo = false, this.pendingKyotaku = 0, this.hasPendingRoundAdvance = false, this.seats = const {}});
+  const GameState({required this.round, required this.kyotakuSticks, required this.players, this.pendingWinnerUid, this.pendingPayments = const {}, this.pendingIsTsumo = false, this.pendingKyotaku = 0, this.hasPendingRoundAdvance = false, this.seats = const {}, this.isCompleted = false});
   final GameRound round;
   final int kyotakuSticks;
   final Map<String, GamePlayerState> players;
@@ -146,6 +208,7 @@ class GameState {
   final bool hasPendingRoundAdvance;
   /// 現在の風に割り当てられているプレイヤーUID。
   final Map<String, String?> seats;
+  final bool isCompleted;
   factory GameState.fromMap(Map<String, dynamic> data) {
     final rawRound = data['round'];
     final rawPlayers = data['players'];
@@ -158,6 +221,7 @@ class GameState {
           ? (((data['pendingSettlement'] as Map)['kyotakuAmount'] as num?)?.toInt() ?? 0)
           : 0,
       hasPendingRoundAdvance: data['roundAdvance'] is Map,
+      isCompleted: data['status'] == 'completed',
       seats: {
         if (data['seats'] is Map)
           for (final entry in (data['seats'] as Map).entries)
@@ -273,6 +337,8 @@ abstract interface class TableStore {
   Future<void> confirmScorePayment(String tableId, String payerUid);
   Future<void> advanceRound(String tableId, String uid);
   Future<void> settleGame(String tableId, String uid);
+  Stream<List<GameResultRecord>> watchGameResults(String tableId);
+  Future<void> returnToLobby(String tableId, String uid);
   Future<void> startGame(String tableId, String uid);
   Future<void> assignSeat(String tableId, String wind, String uid);
   Future<void> randomizeSeats(String tableId, int playerCount, String uid);
@@ -349,7 +415,7 @@ class FirestoreTableStore implements TableStore {
       final seats = data?['seats'];
       if (!tableSnapshot.exists ||
           data == null ||
-          data['status'] != 'playing' ||
+          !['playing', 'completed'].contains(data['status']) ||
           seats is! Map ||
           !seats.values.contains(uid)) {
         continue;
@@ -424,9 +490,37 @@ class FirestoreTableStore implements TableStore {
       return GameState.fromMap({
         ...Map<String, dynamic>.from(rawGame),
         'seats': tableData?['seats'],
+        'status': tableData?['status'],
       });
     });
   }
+  @override
+  Stream<List<GameResultRecord>> watchGameResults(String tableId) {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    return tableRef.snapshots().asyncMap((tableSnapshot) async {
+      final history = await tableRef
+          .collection('Game')
+          .orderBy('completedAt', descending: true)
+          .get();
+      final results = history.docs
+          .map((doc) => GameResultRecord.fromDocument(doc.id, doc.data()))
+          .toList();
+      // 旧バージョンでは最新結果を卓ドキュメント直下に保存していたため、
+      // Gameサブコレクションへの移行前も表示できるようにする。
+      final legacyResult = tableSnapshot.data()?['result'];
+      if (results.isEmpty && legacyResult is Map) {
+        results.add(GameResultRecord.fromDocument(
+          'legacy',
+          {
+            ...Map<String, dynamic>.from(legacyResult),
+            'tableName': tableSnapshot.data()?['name'] as String? ?? '',
+          },
+        ));
+      }
+      return results;
+    });
+  }
+
   @override
   Future<void> toggleRiichi(String tableId, String uid) async {
     final tableRef = _firestore.collection('tables').doc(tableId);
@@ -643,6 +737,7 @@ class FirestoreTableStore implements TableStore {
   @override
   Future<void> settleGame(String tableId, String uid) async {
     final tableRef = _firestore.collection('tables').doc(tableId);
+    final gameRecordRef = tableRef.collection('Game').doc();
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(tableRef);
       final data = snapshot.data();
@@ -713,19 +808,72 @@ class FirestoreTableStore implements TableStore {
           'point': entry.value.point,
         };
       }
-      transaction.update(tableRef, {
-        'status': 'completed',
-        'result': {
-          'players': resultPlayers,
+      final completedAt = FieldValue.serverTimestamp();
+      transaction.set(gameRecordRef, {
+        'tableId': tableId,
+        'tableName': data?['name'] as String? ?? '',
+        'playerCount': playerUids.length,
+        'players': resultPlayers,
+        'settings': {
           'startingPoints': startingPoints,
           'returnPoints': returnPoints,
           'uma': uma,
           'rounding': rounding,
           'allowNegativePoints': settings['allowNegativePoints'] != false,
-          'kyotakuSticks': (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
-          'settledBy': uid,
-          'completedAt': FieldValue.serverTimestamp(),
         },
+        'kyotakuSticks': (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
+        'settledBy': uid,
+        'completedAt': completedAt,
+      });
+      transaction.update(tableRef, {
+        'status': 'completed',
+        'latestGameId': gameRecordRef.id,
+        'result': FieldValue.delete(),
+        'updatedAt': completedAt,
+      });
+    });
+  }
+
+  @override
+  Future<void> returnToLobby(String tableId, String uid) async {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    final memberRef = tableRef.collection('members').doc(uid);
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(tableRef);
+      final memberSnapshot = await transaction.get(memberRef);
+      final data = snapshot.data();
+      if (!snapshot.exists || data?['status'] != 'completed') {
+        throw StateError('次の対局を開始できる状態ではありません。');
+      }
+      final seats = data?['seats'];
+      if (!memberSnapshot.exists || seats is! Map || !seats.values.contains(uid)) {
+        throw StateError('対局者だけがロビーへ戻れます。');
+      }
+      // 精算機能導入前の結果も、ロビーへ戻るタイミングでGame履歴へ移す。
+      final legacyResult = data?['result'];
+      if (legacyResult is Map) {
+        final settings = data?['settings'];
+        final legacyRef = tableRef.collection('Game').doc('legacy-' + tableId);
+        transaction.set(legacyRef, {
+          'tableId': tableId,
+          'tableName': data?['name'] as String? ?? '',
+          'playerCount': (data?['playerCount'] as num?)?.toInt() ?? 4,
+          'players': legacyResult['players'] is Map
+              ? Map<String, dynamic>.from(legacyResult['players'] as Map)
+              : <String, dynamic>{},
+          'settings': settings is Map
+              ? Map<String, dynamic>.from(settings)
+              : <String, dynamic>{},
+          'kyotakuSticks': (legacyResult['kyotakuSticks'] as num?)?.toInt() ?? 0,
+          'settledBy': legacyResult['settledBy'] as String? ?? uid,
+          'completedAt': legacyResult['completedAt'] ?? FieldValue.serverTimestamp(),
+        });
+      }
+      transaction.update(tableRef, {
+        'status': 'waiting',
+        'game': FieldValue.delete(),
+        'latestGameId': FieldValue.delete(),
+        'result': FieldValue.delete(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
     });
@@ -1087,6 +1235,19 @@ class TableRepository {
     final uid = currentUserUid;
     if (uid == null) throw StateError('精算するにはログインが必要です。');
     await _store.settleGame(tableId, uid);
+  }
+
+  Stream<List<GameResultRecord>> watchGameResults(String tableId) {
+    if (_auth.currentUser == null) {
+      return Stream.error(StateError('対局結果を取得するにはログインが必要です。'));
+    }
+    return _store.watchGameResults(tableId);
+  }
+
+  Future<void> returnToLobby(String tableId) async {
+    final uid = currentUserUid;
+    if (uid == null) throw StateError('ロビーへ戻るにはログインが必要です。');
+    await _store.returnToLobby(tableId, uid);
   }
 
   Future<void> advanceRound(String tableId) async {
