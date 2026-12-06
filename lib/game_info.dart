@@ -71,6 +71,16 @@ class GameInfo {
     );
   }
 
+  /// 既存の GameState.fromMap に渡せる形式へ変換する。
+  ///
+  /// ゲームドキュメントでは対局状態と座席・進行状態を別フィールドで
+  /// 管理するため、読み取り時にここで統合する。
+  Map<String, dynamic> toGameStateMap() => {
+        ...Map<String, dynamic>.from(state),
+        'status': status,
+        'seats': Map<String, String?>.from(seats),
+      };
+
   /// Firestore ドキュメントへ保存するデータを返す。
   ///
   /// サーバー時刻を設定する場合は、呼び出し側で createdAt / updatedAt を
