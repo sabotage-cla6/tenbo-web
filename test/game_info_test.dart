@@ -48,6 +48,7 @@ void main() {
       expect(info.seats['north'], isNull);
       expect(info.state['round']['wind'], 'south');
       expect(info.state['pendingSettlement']['kyotakuAmount'], 2000);
+      expect(info.result?['players']['user-east']['point'], 60);
       expect(info.createdAt, createdAt);
       expect(info.updatedAt, isNull);
 
@@ -94,6 +95,7 @@ void main() {
           'kyotakuSticks': 0,
           'players': {},
         },
+        result: const {'players': {'user-a': {'score': 30000, 'rank': 1}}},
       );
 
       final document = info.toDocument();
@@ -105,6 +107,7 @@ void main() {
       expect(document['status'], 'waiting');
       expect(document['seats']['east'], 'user-a');
       expect(document['state']['round']['wind'], 'east');
+      expect(document['result']['players']['user-a']['rank'], 1);
       expect(document.containsKey('createdAt'), isFalse);
       expect(document.containsKey('updatedAt'), isFalse);
     });
