@@ -793,7 +793,24 @@ class _GameHistorySection extends StatelessWidget {
   }) {
     return Align(
       alignment: align,
-      child: Text(
+      child: muted
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                border: Border.all(color: const Color(0xFFB9C9BE)),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                value,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.black38,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            )
+          : Text(
         value,
         textAlign: align == Alignment.centerRight
             ? TextAlign.right
@@ -1007,7 +1024,7 @@ class _GameHistorySection extends StatelessWidget {
                                       _buildMatrixRow(
                                         playerUids: playerUids,
                                         players: results[index].players,
-                                        label: '第\${results.length - index}戦',
+                                        label: '第${results.length - index}戦',
                                         width: tableWidth,
                                         isTotal: false,
                                         showEdit: true,
