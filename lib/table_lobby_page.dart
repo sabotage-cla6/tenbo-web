@@ -779,6 +779,84 @@ class _GameHistorySection extends StatelessWidget {
     }
   }
 
+  String _formatPoint(double point) {
+    return point == point.roundToDouble()
+        ? point.toInt().toString()
+        : point.toStringAsFixed(1);
+  }
+
+  Widget _historyCell(
+    String value, {
+    required Alignment align,
+    bool bold = false,
+    bool muted = false,
+  }) {
+    return Align(
+      alignment: align,
+      child: Text(
+        value,
+        textAlign: align == Alignment.centerRight
+            ? TextAlign.right
+            : align == Alignment.center
+                ? TextAlign.center
+                : TextAlign.left,
+        style: TextStyle(
+          color: muted ? Colors.black38 : _ink,
+          fontSize: 13,
+          fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMatrixRow({
+    required List<String> playerUids,
+    required Map<String, GameResultPlayer> players,
+    required String label,
+    required double width,
+    required bool isTotal,
+    bool showEdit = false,
+  }) {
+    final cells = <Widget>[
+      _historyCell(label, align: Alignment.centerLeft, bold: true),
+      for (final uid in playerUids)
+        _historyCell(
+          players.containsKey(uid)
+              ? _formatPoint(players[uid]!.point)
+              : '-',
+          align: Alignment.centerRight,
+          bold: isTotal,
+        ),
+      _historyCell(showEdit ? '修正' : '', align: Alignment.center, muted: showEdit),
+    ];
+    return SizedBox(
+      width: width,
+      child: Table(
+        columnWidths: {
+          0: const FixedColumnWidth(88),
+          for (var i = 0; i < playerUids.length; i++)
+            i + 1: const FixedColumnWidth(112),
+          playerUids.length + 1: const FixedColumnWidth(72),
+        },
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          TableRow(
+            decoration: BoxDecoration(
+              color: isTotal ? const Color(0xFFE8EFE9) : Colors.transparent,
+            ),
+            children: [
+              for (final cell in cells)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                  child: cell,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<String>(
@@ -830,98 +908,126 @@ class _GameHistorySection extends StatelessWidget {
                   return const Text('対局結果はまだありません。',
                       style: TextStyle(color: Colors.black54));
                 }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var index = 0; index < results.length; index++)
-                      _GameHistoryCard(
-                        record: results[index],
-                        gameNumber: results.length - index,
+
+                // 同じ卓のプレイヤーを列として固定し、各対局のポイントを横並びにする。
+                final playerUids = <String>[];
+                for (final result in results) {
+                  final entries = result.players.entries.toList()
+                    ..sort((a, b) => a.value.rank.compareTo(b.value.rank));
+                  for (final entry in entries) {
+                    if (!playerUids.contains(entry.key)) {
+                      playerUids.add(entry.key);
+                    }
+                  }
+                }
+                final latestPlayers = results.first.players;
+                final totalPoints = <String, GameResultPlayer>{};
+                for (final uid in playerUids) {
+                  final matching = results
+                      .map((result) => result.players[uid])
+                      .whereType<GameResultPlayer>()
+                      .toList();
+                  if (matching.isNotEmpty) {
+                    final first = matching.first;
+                    totalPoints[uid] = GameResultPlayer(
+                      displayName: first.displayName,
+                      score: 0,
+                      rank: 0,
+                      point: matching.fold<double>(
+                        0,
+                        (sum, player) => sum + player.point,
                       ),
-                  ],
+                    );
+                  }
+                }
+
+                final tableWidth = 88.0 + playerUids.length * 112.0 + 72.0;
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: tableWidth,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // プレイヤー名と合計は履歴スクロール領域の外に置いて固定する。
+                        Table(
+                          columnWidths: {
+                            0: const FixedColumnWidth(88),
+                            for (var i = 0; i < playerUids.length; i++)
+                              i + 1: const FixedColumnWidth(112),
+                            playerUids.length + 1: const FixedColumnWidth(72),
+                          },
+                          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                          children: [
+                            TableRow(
+                              decoration: const BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(color: Color(0xFFD8E0D9)),
+                                ),
+                              ),
+                              children: [
+                                for (final cell in [
+                                  _historyCell('プレイヤー', align: Alignment.centerLeft, bold: true),
+                                  for (final uid in playerUids)
+                                    _historyCell(
+                                      latestPlayers[uid]?.displayName ??
+                                          results
+                                              .map((result) => result.players[uid]?.displayName)
+                                              .whereType<String>()
+                                              .first,
+                                      align: Alignment.centerRight,
+                                      bold: true,
+                                    ),
+                                  _historyCell('', align: Alignment.center),
+                                ])
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                    child: cell,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        _buildMatrixRow(
+                          playerUids: playerUids,
+                          players: totalPoints,
+                          label: '合計',
+                          width: tableWidth,
+                          isTotal: true,
+                        ),
+                        const Divider(height: 1, color: Color(0xFFD8E0D9)),
+                        SizedBox(
+                          height: 280,
+                          child: SingleChildScrollView(
+                            child: Column(
+                              children: [
+                                for (var index = 0; index < results.length; index++)
+                                  Column(
+                                    children: [
+                                      _buildMatrixRow(
+                                        playerUids: playerUids,
+                                        players: results[index].players,
+                                        label: '第\${results.length - index}戦',
+                                        width: tableWidth,
+                                        isTotal: false,
+                                        showEdit: true,
+                                      ),
+                                      const Divider(height: 1, color: Color(0xFFE7EBE7)),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 );
               },
             ),
           ],
         );
       },
-    );
-  }
-}
-
-class _GameHistoryCard extends StatelessWidget {
-  const _GameHistoryCard({required this.record, required this.gameNumber});
-
-  final GameResultRecord record;
-  final int gameNumber;
-
-  String _formatScore(int score) => score.toString().replaceAllMapped(
-        RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),
-        (_) => ',',
-      );
-
-  String _formatPoint(double point) {
-    final value = point == point.roundToDouble()
-        ? point.toInt().toString()
-        : point.toStringAsFixed(1);
-    return point > 0 ? '+$value' : value;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final players = record.players.entries.toList()
-      ..sort((a, b) => a.value.rank.compareTo(b.value.rank));
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE1E6DF)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              '第${gameNumber}回の対局',
-              style: const TextStyle(
-                color: _ink,
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            if (record.completedAt != null)
-              Text(
-                '${record.completedAt!.year}/${record.completedAt!.month.toString().padLeft(2, '0')}/${record.completedAt!.day.toString().padLeft(2, '0')}',
-                style: const TextStyle(color: Colors.black45, fontSize: 12),
-              ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                horizontalMargin: 4,
-                columnSpacing: 16,
-                columns: const [
-                  DataColumn(label: Text('順位')),
-                  DataColumn(label: Text('プレイヤー')),
-                  DataColumn(label: Text('素点'), numeric: true),
-                  DataColumn(label: Text('最終ポイント'), numeric: true),
-                ],
-                rows: [
-                  for (final entry in players)
-                    DataRow(cells: [
-                      DataCell(Text('${entry.value.rank}位')),
-                      DataCell(Text(entry.value.displayName)),
-                      DataCell(Text(_formatScore(entry.value.score))),
-                      DataCell(Text(_formatPoint(entry.value.point))),
-                    ]),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
