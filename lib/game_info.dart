@@ -1,0 +1,105 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// 卓から独立した1ゲームのドキュメントモデル。
+///
+/// Firestore では `tables/{tableId}/games/{gameId}` に保存する。
+/// 卓の情報（tableId / tableName）を参照として保持しつつ、
+/// ルール・参加人数・座席・対局状態はゲームごとに管理する。
+class GameInfo {
+  GameInfo({
+    required this.id,
+    required this.tableId,
+    required this.tableName,
+    required this.playerCount,
+    required Map<String, dynamic> settings,
+    required this.status,
+    required Map<String, String?> seats,
+    required Map<String, dynamic> state,
+    this.createdAt,
+    this.updatedAt,
+  })  : settings = Map<String, dynamic>.from(settings),
+        seats = Map<String, String?>.from(seats),
+        state = Map<String, dynamic>.from(state);
+
+  final String id;
+  final String tableId;
+  final String tableName;
+
+  /// このゲーム固有のルール設定。
+  final Map<String, dynamic> settings;
+
+  /// 3人麻雀なら3、4人麻雀なら4。
+  final int playerCount;
+
+  /// waiting / playing / completed
+  final String status;
+
+  /// east / south / west / north の各席に割り当てられた UID。
+  final Map<String, String?> seats;
+
+  /// 局・持ち点・供託・点数請求など、対局進行に関する状態。
+  ///
+  /// GameState.fromMap に渡せる形式で保持する。
+  final Map<String, dynamic> state;
+
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  factory GameInfo.fromDocument(
+    String id,
+    Map<String, dynamic> data,
+  ) {
+    final rawSettings = data['settings'];
+    final rawSeats = data['seats'];
+    final rawState = data['state'];
+
+    return GameInfo(
+      id: id,
+      tableId: data['tableId'] as String? ?? '',
+      tableName: data['tableName'] as String? ?? '',
+      playerCount: (data['playerCount'] as num?)?.toInt() ?? 4,
+      settings: rawSettings is Map
+          ? Map<String, dynamic>.from(rawSettings)
+          : const <String, dynamic>{},
+      status: data['status'] as String? ?? 'waiting',
+      seats: {
+        if (rawSeats is Map)
+          for (final entry in rawSeats.entries)
+            entry.key.toString(): entry.value as String?,
+        ...{
+          'east': null,
+          'south': null,
+          'west': null,
+          'north': null,
+        }..removeWhere((key, _) => rawSeats is Map && rawSeats.containsKey(key)),
+      },
+      state: rawState is Map
+          ? Map<String, dynamic>.from(rawState)
+          : const <String, dynamic>{},
+      createdAt: _dateTimeFrom(data['createdAt']),
+      updatedAt: _dateTimeFrom(data['updatedAt']),
+    );
+  }
+
+  /// Firestore ドキュメントへ保存するデータを返す。
+  ///
+  /// サーバー時刻を設定する場合は、呼び出し側で createdAt / updatedAt を
+  /// FieldValue.serverTimestamp() に差し替える。
+  Map<String, dynamic> toDocument() => {
+        'tableId': tableId,
+        'tableName': tableName,
+        'playerCount': playerCount,
+        'settings': Map<String, dynamic>.from(settings),
+        'status': status,
+        'seats': Map<String, String?>.from(seats),
+        'state': Map<String, dynamic>.from(state),
+        if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
+        if (updatedAt != null) 'updatedAt': Timestamp.fromDate(updatedAt!),
+      };
+
+  static DateTime? _dateTimeFrom(Object? value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
+}
