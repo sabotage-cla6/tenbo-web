@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'game_info.dart';
+
 /// 対局中の局情報。
 class GameRound {
   const GameRound({required this.wind, required this.number, required this.honba, required this.seq});
@@ -331,6 +333,8 @@ abstract interface class TableStore {
     required String uid,
     required String displayName,
   });
+  Future<String> createGame(String tableId, String uid);
+  Stream<List<GameInfo>> watchGames(String tableId);
   Stream<List<TableMember>> watchMembers(String tableId);
   Stream<Map<String, String?>> watchSeats(String tableId);
   Stream<String> watchStatus(String tableId);
@@ -462,6 +466,59 @@ class FirestoreTableStore implements TableStore {
         'updatedAt': FieldValue.serverTimestamp(),
       });
     });
+  }
+
+  @override
+  Future<String> createGame(String tableId, String uid) async {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    final gameRef = tableRef.collection('games').doc();
+    await _firestore.runTransaction((transaction) async {
+      final tableSnapshot = await transaction.get(tableRef);
+      if (!tableSnapshot.exists) {
+        throw StateError('ゲームを作成する卓が見つかりません。');
+      }
+      final memberRef = tableRef.collection('members').doc(uid);
+      final memberSnapshot = await transaction.get(memberRef);
+      if (!memberSnapshot.exists) {
+        throw StateError('卓の参加者だけがゲームを作成できます。');
+      }
+      final data = tableSnapshot.data() ?? <String, dynamic>{};
+      final settings = data['settings'];
+      transaction.set(gameRef, {
+        'tableId': tableId,
+        'tableName': data['name'] as String? ?? '',
+        'playerCount': (data['playerCount'] as num?)?.toInt() ?? 4,
+        'settings': settings is Map
+            ? Map<String, dynamic>.from(settings)
+            : <String, dynamic>{},
+        'status': 'waiting',
+        'seats': <String, String?>{
+          'east': null,
+          'south': null,
+          'west': null,
+          'north': null,
+        },
+        'state': <String, dynamic>{},
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+    return gameRef.id;
+  }
+
+  @override
+  Stream<List<GameInfo>> watchGames(String tableId) {
+    return _firestore
+        .collection('tables')
+        .doc(tableId)
+        .collection('games')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => GameInfo.fromDocument(doc.id, doc.data()))
+              .toList(),
+        );
   }
 
   @override
@@ -1192,6 +1249,19 @@ class TableRepository {
       uid: user.uid,
       displayName: _displayName(user),
     );
+  }
+
+  Future<String> createGame(String tableId) async {
+    final uid = currentUserUid;
+    if (uid == null) throw StateError('ゲームを作成するにはログインが必要です。');
+    return _store.createGame(tableId, uid);
+  }
+
+  Stream<List<GameInfo>> watchGames(String tableId) {
+    if (_auth.currentUser == null) {
+      return Stream.error(StateError('ゲーム一覧を表示するにはログインが必要です。'));
+    }
+    return _store.watchGames(tableId);
   }
 
   Stream<List<TableMember>> watchMembers(String tableId) {
