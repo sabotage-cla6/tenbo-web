@@ -3,6 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:tenbo_web/game_info.dart';
 import 'package:tenbo_web/table_repository.dart';
 
 class MockTableAuth extends Mock implements TableAuth {}
@@ -49,6 +50,20 @@ class MockTableStore extends Mock implements TableStore {
         }),
         returnValue: Future<void>.value(),
       ) as Future<void>;
+
+  @override
+  Future<String> createGame(String? tableId, String? uid) =>
+      super.noSuchMethod(
+        Invocation.method(#createGame, [tableId, uid]),
+        returnValue: Future<String>.value('game-123'),
+      ) as Future<String>;
+
+  @override
+  Stream<List<GameInfo>> watchGames(String? tableId) =>
+      super.noSuchMethod(
+        Invocation.method(#watchGames, [tableId]),
+        returnValue: const Stream<List<GameInfo>>.empty(),
+      ) as Stream<List<GameInfo>>;
 
   @override
   Stream<List<TableMember>> watchMembers(String? tableId) =>
@@ -227,6 +242,48 @@ void main() {
     when(store.randomizeSeats(any, any, any)).thenAnswer((_) async {});
     when(store.chooseDealer(any, any, any)).thenAnswer((_) async {});
     when(store.advanceRound(any, any)).thenAnswer((_) async {});
+  });
+
+  group('TableRepository games', () {
+    test('ログイン済みユーザーは卓にゲームを作成できる', () async {
+      when(store.createGame('table-123', 'user-123'))
+          .thenAnswer((_) async => 'game-123');
+
+      final gameId = await repository.createGame('table-123');
+
+      expect(gameId, 'game-123');
+      verify(store.createGame('table-123', 'user-123')).called(1);
+    });
+
+    test('未ログインならゲームを作成できない', () async {
+      when(auth.currentUser).thenReturn(null);
+
+      await expectLater(
+        repository.createGame('table-123'),
+        throwsA(isA<StateError>()),
+      );
+
+      verifyNever(store.createGame(any, any));
+    });
+
+    test('ゲーム一覧をストアから購読する', () {
+      final games = Stream<List<GameInfo>>.value(const []);
+
+      when(store.watchGames('table-123')).thenAnswer((_) => games);
+
+      expect(repository.watchGames('table-123'), same(games));
+      verify(store.watchGames('table-123')).called(1);
+    });
+
+    test('未ログインならゲーム一覧を購読できない', () {
+      when(auth.currentUser).thenReturn(null);
+
+      expect(
+        repository.watchGames('table-123'),
+        emitsError(isA<StateError>()),
+      );
+      verifyNever(store.watchGames(any));
+    });
   });
 
   group('TableRepository.createTable', () {

@@ -430,6 +430,33 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      // 新しいゲームは卓とは独立したドキュメントとして保存する。
+      // 1つの卓に複数ゲームを保持できる。参加・退出に伴う更新権限は
+      // その機能を実装する段階でゲーム単位に追加する。
+      match /games/{gameId} {
+        allow get, list: if signedIn()
+          && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid));
+
+        allow create: if signedIn()
+          && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid))
+          && request.resource.data.tableId == tableId
+          && request.resource.data.status == 'waiting'
+          && request.resource.data.playerCount
+            == get(/databases/$(database)/documents/tables/$(tableId)).data.playerCount
+          && request.resource.data.settings
+            == get(/databases/$(database)/documents/tables/$(tableId)).data.settings
+          && request.resource.data.seats.keys().hasOnly(['east', 'south', 'west', 'north'])
+          && request.resource.data.seats.get('east', null) == null
+          && request.resource.data.seats.get('south', null) == null
+          && request.resource.data.seats.get('west', null) == null
+          && request.resource.data.seats.get('north', null) == null
+          && request.resource.data.state is map
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update, delete: if false;
+      }
+
       // 対局結果は卓配下に対局単位で保存し、参加者だけが閲覧できる。
       match /Game/{gameId} {
         allow get, list: if signedIn()
