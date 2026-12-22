@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'draw_settlement.dart';
@@ -1377,30 +1378,59 @@ class FirestoreTableStore implements TableStore {
     final targetRef =
         gameId != null ? tableRef.collection('games').doc(gameId) : tableRef;
     final stateField = gameId != null ? 'state' : 'game';
-    await _firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(targetRef);
-      final memberSnapshot = await transaction.get(memberRef);
-      final data = snapshot.data();
-      if (!snapshot.exists || data?['status'] != 'playing') {
-        throw StateError('対局中のゲームが見つかりません。');
-      }
-      if (!memberSnapshot.exists) throw StateError('卓の参加者だけが次局へ進められます。');
-      final rawSeats = data?['seats'];
-      final rawGame = data?[stateField];
-      if (rawSeats is! Map || !rawSeats.values.contains(uid) || rawGame is! Map) {
-        throw StateError('対局情報を取得できません。');
-      }
-      final next = _applyAdvanceRound(
-        Map<String, dynamic>.from(rawGame),
-        rawSeats,
-        (data?['playerCount'] as num?)?.toInt() ?? 4,
-      );
-      transaction.update(targetRef, {
-        'seats': next['seats'],
-        stateField: next['state'],
-        'updatedAt': FieldValue.serverTimestamp(),
+    debugPrint(
+      '[tenbo][advanceRound] start tableId=$tableId gameId=$gameId '
+      'path=${targetRef.path} stateField=$stateField uid=$uid',
+    );
+    try {
+      await _firestore.runTransaction((transaction) async {
+        final snapshot = await transaction.get(targetRef);
+        final memberSnapshot = await transaction.get(memberRef);
+        final data = snapshot.data();
+        final rawGame = data?[stateField];
+        debugPrint(
+          '[tenbo][advanceRound] snapshot exists=${snapshot.exists} '
+          'status=${data?['status']} memberExists=${memberSnapshot.exists} '
+          'stateKeys=${rawGame is Map ? rawGame.keys.toList() : null} '
+          'roundAdvance=${rawGame is Map ? rawGame['roundAdvance'] : null} '
+          'drawDeclarationKeys=${rawGame is Map && rawGame['drawDeclarations'] is Map ? (rawGame['drawDeclarations'] as Map).keys.toList() : null}',
+        );
+        if (!snapshot.exists || data?['status'] != 'playing') {
+          throw StateError('対局中のゲームが見つかりません。');
+        }
+        if (!memberSnapshot.exists) throw StateError('卓の参加者だけが次局へ進められます。');
+        final rawSeats = data?['seats'];
+        if (rawSeats is! Map || !rawSeats.values.contains(uid) || rawGame is! Map) {
+          throw StateError('対局情報を取得できません。');
+        }
+        final next = _applyAdvanceRound(
+          Map<String, dynamic>.from(rawGame),
+          rawSeats,
+          (data?['playerCount'] as num?)?.toInt() ?? 4,
+        );
+        debugPrint(
+          '[tenbo][advanceRound] update path=${targetRef.path} '
+          'nextRound=${next['state']['round']} '
+          'clearedDrawDeclarations=${rawGame['drawDeclarations'] != null}',
+        );
+        transaction.update(targetRef, {
+          'seats': next['seats'],
+          stateField: next['state'],
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       });
-    });
+      debugPrint('[tenbo][advanceRound] success path=${targetRef.path}');
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[tenbo][advanceRound] failed path=${targetRef.path} '
+        'errorType=${error.runtimeType} error=$error',
+      );
+      debugPrintStack(
+        label: '[tenbo][advanceRound] stack trace',
+        stackTrace: stackTrace,
+      );
+      rethrow;
+    }
   }
 
   @override
