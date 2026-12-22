@@ -11,8 +11,6 @@ class DrawSettlement {
 
   bool get requiresPayment => transfers.isNotEmpty;
 
-  /// テンパイ宣言を受け取り、ノーテン罰符の受け渡しを算出する。
-  ///
   /// 四人麻雀は合計3,000点、三人麻雀は合計2,000点を移動する。
   /// 全員テンパイ・全員ノーテンの場合は点数移動なし。
   static DrawSettlement calculate({
@@ -37,30 +35,17 @@ class DrawSettlement {
     final transfers = <String, Map<String, int>>{};
     if (tenpai.isNotEmpty && noten.isNotEmpty) {
       final pool = playerUids.length == 4 ? 3000 : 2000;
-      final amountPerNoten = pool ~/ noten.length;
-      final amountPerTenpai = pool ~/ tenpai.length;
-      // 各ノーテン者の支払総額をテンパイ者へ均等配分する。
+      final perPair = pool ~/ (noten.length * tenpai.length);
       for (final payer in noten) {
-        final recipientAmounts = <String, int>{};
-        for (final recipient in tenpai) {
-          recipientAmounts[recipient] = amountPerTenpai ~/ noten.length;
-        }
-        // 各ノーテン者が同額を負担し、受取額の合計が罰符総額と一致する。
-        final perPair = pool ~/ (noten.length * tenpai.length);
-        recipientAmounts
-          ..clear()
-          ..addEntries(tenpai.map((uid) => MapEntry(uid, perPair)));
-        transfers[payer] = recipientAmounts;
+        transfers[payer] = {
+          for (final recipient in tenpai) recipient: perPair,
+        };
       }
-      // 上記の均等配分が成立する組合せ（3/4人麻雀）であることを検証。
       final total = transfers.values
           .expand((amounts) => amounts.values)
           .fold<int>(0, (sum, amount) => sum + amount);
       if (total != pool) {
         throw StateError('ノーテン罰符を均等に配分できません。');
-      }
-      if (amountPerNoten <= 0 || amountPerTenpai <= 0) {
-        throw StateError('ノーテン罰符の計算結果が不正です。');
       }
     }
 
