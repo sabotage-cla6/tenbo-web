@@ -1921,12 +1921,16 @@ class TableRepository {
     if (_auth.currentUser == null) {
       return Stream.error(StateError('ロビーを表示するにはログインが必要です。'));
     }
-    return _store.watchSeats(tableId, gameId: gameId);
+    return gameId == null
+        ? _store.watchSeats(tableId)
+        : _store.watchSeats(tableId, gameId: gameId);
   }
 
   Stream<String> watchStatus(String tableId, {String? gameId}) {
     if (_auth.currentUser == null) return Stream.error(StateError('卓の状態を取得するにはログインが必要です。'));
-    return _store.watchStatus(tableId, gameId: gameId);
+    return gameId == null
+        ? _store.watchStatus(tableId)
+        : _store.watchStatus(tableId, gameId: gameId);
   }
 
   Stream<GameState> watchGameState(String tableId, {String? gameId}) {
