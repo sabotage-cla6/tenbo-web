@@ -70,10 +70,24 @@ class MockTableRepository extends Mock implements TableRepository {
   ) as Future<void>;
 
   @override
-  Future<void> startGame(String? tableId) => super.noSuchMethod(
-    Invocation.method(#startGame, [tableId]),
+  Future<void> startGame(String? tableId, {String? gameId}) => super.noSuchMethod(
+    Invocation.method(#startGame, [tableId], {#gameId: gameId}),
     returnValue: Future<void>.value(),
   ) as Future<void>;
+
+  @override
+  Future<void> joinGame(String? tableId, String? gameId, String? wind) =>
+      super.noSuchMethod(
+        Invocation.method(#joinGame, [tableId, gameId, wind]),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
+
+  @override
+  Future<void> leaveGame(String? tableId, String? gameId) =>
+      super.noSuchMethod(
+        Invocation.method(#leaveGame, [tableId, gameId]),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
 
   @override
   Future<void> assignSeat(String? tableId, String? wind) => super.noSuchMethod(
@@ -82,16 +96,16 @@ class MockTableRepository extends Mock implements TableRepository {
   ) as Future<void>;
 
   @override
-  Future<void> randomizeSeats(String? tableId, int? playerCount) =>
+  Future<void> randomizeSeats(String? tableId, int? playerCount, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#randomizeSeats, [tableId, playerCount]),
+        Invocation.method(#randomizeSeats, [tableId, playerCount], {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
   @override
-  Future<void> chooseDealer(String? tableId, int? playerCount) =>
+  Future<void> chooseDealer(String? tableId, int? playerCount, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#chooseDealer, [tableId, playerCount]),
+        Invocation.method(#chooseDealer, [tableId, playerCount], {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
