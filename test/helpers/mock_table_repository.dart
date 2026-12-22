@@ -70,8 +70,8 @@ class MockTableRepository extends Mock implements TableRepository {
   ) as Stream<String>;
 
   @override
-  Stream<GameState> watchGameState(String? tableId) => super.noSuchMethod(
-    Invocation.method(#watchGameState, [tableId]),
+  Stream<GameState> watchGameState(String? tableId, {String? gameId}) => super.noSuchMethod(
+    Invocation.method(#watchGameState, [tableId], {#gameId: gameId}),
     returnValue: const Stream<GameState>.empty(),
   ) as Stream<GameState>;
 
@@ -88,8 +88,8 @@ class MockTableRepository extends Mock implements TableRepository {
   ) as Future<void>;
 
   @override
-  Future<void> toggleRiichi(String? tableId) => super.noSuchMethod(
-    Invocation.method(#toggleRiichi, [tableId]),
+  Future<void> toggleRiichi(String? tableId, {String? gameId}) => super.noSuchMethod(
+    Invocation.method(#toggleRiichi, [tableId], {#gameId: gameId}),
     returnValue: Future<void>.value(),
   ) as Future<void>;
 
@@ -134,8 +134,8 @@ class MockTableRepository extends Mock implements TableRepository {
       ) as Future<void>;
 
   @override
-  Future<void> advanceRound(String? tableId) => super.noSuchMethod(
-    Invocation.method(#advanceRound, [tableId]),
+  Future<void> advanceRound(String? tableId, {String? gameId}) => super.noSuchMethod(
+    Invocation.method(#advanceRound, [tableId], {#gameId: gameId}),
     returnValue: Future<void>.value(),
   ) as Future<void>;
 }
