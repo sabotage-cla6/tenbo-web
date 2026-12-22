@@ -119,6 +119,7 @@ class TableLobbyPage extends StatelessWidget {
                               () => _repository.randomizeSeats(
                                     tableId,
                                     playerCount,
+                                    gameId: gameId,
                                   ),
                         )
                     : null,
@@ -141,6 +142,7 @@ class TableLobbyPage extends StatelessWidget {
                               () => _repository.chooseDealer(
                                     tableId,
                                     playerCount,
+                                    gameId: gameId,
                                   ),
                         )
                     : null,
@@ -398,7 +400,8 @@ class TableLobbyPage extends StatelessWidget {
                                   style: TextStyle(color: _ink, fontWeight: FontWeight.bold)),
                               const SizedBox(height: 8),
                               StreamBuilder<Map<String, String?>>(
-                                stream: seatsStream ?? _repository.watchSeats(tableId),
+                                stream: seatsStream ??
+                                    _repository.watchSeats(tableId, gameId: gameId),
                                 initialData: const {'東': null, '南': null, '西': null, '北': null},
                                 builder: (context, seatSnapshot) {
                                   final seats = seatSnapshot.data ?? const <String, String?>{};
@@ -416,9 +419,13 @@ class TableLobbyPage extends StatelessWidget {
                                             isMine: seats[wind] == (currentUserUid ?? _repository.currentUserUid),
                                             onTap: () async {
                                               try {
-                                                final assign = assignSeat ??
-                                                    (seat) => _repository.assignSeat(tableId, seat);
-                                                await assign(wind);
+                                                if (assignSeat != null) {
+                                                  await assignSeat!(wind);
+                                                } else if (gameId != null) {
+                                                  await _repository.joinGame(tableId, gameId!, wind);
+                                                } else {
+                                                  await _repository.assignSeat(tableId, wind);
+                                                }
                                               } catch (error) {
                                                 if (!context.mounted) return;
                                                 final message = error is StateError
@@ -458,7 +465,7 @@ class TableLobbyPage extends StatelessWidget {
                                           ];
                                           return StreamBuilder<String>(
                                             stream: statusStream ??
-                                                _repository.watchStatus(tableId),
+                                                _repository.watchStatus(tableId, gameId: gameId),
                                             initialData: 'waiting',
                                             builder: (context, statusSnapshot) {
                                               final isWaiting =
@@ -469,6 +476,7 @@ class TableLobbyPage extends StatelessWidget {
                                                 players: gamePlayers,
                                                 startingPoints: startingPoints,
                                                 tableId: tableId,
+                                                gameId: gameId,
                                                 currentUserUid: currentUserUid ?? _repository.currentUserUid,
                                                 repository: _repository,
                                                 child: FilledButton.icon(
@@ -476,7 +484,7 @@ class TableLobbyPage extends StatelessWidget {
                                                       ? () => _runSeatAction(
                                                             context,
                                                             startGame ??
-                                                                () => _repository.startGame(tableId),
+                                                                () => _repository.startGame(tableId, gameId: gameId),
                                                             failureMessage: '対局の開始に失敗しました。',
                                                           )
                                                       : null,
@@ -525,7 +533,7 @@ class TableLobbyPage extends StatelessWidget {
                                     SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        '空席または交代したい席をクリックすると、自分がその席の対局者になります。',
+                                        '空席をクリックすると、その席に参加できます。',
                                         style: TextStyle(color: Colors.black54, fontSize: 12),
                                       ),
                                     ),
