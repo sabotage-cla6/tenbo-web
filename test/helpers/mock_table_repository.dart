@@ -59,19 +59,19 @@ class MockTableRepository extends Mock implements TableRepository {
   @override
   Stream<Map<String, String?>> watchSeats(String? tableId, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#watchSeats, [tableId], {#gameId: gameId}),
+        Invocation.method(#watchSeats, [tableId], gameId == null ? {} : {#gameId: gameId}),
         returnValue: const Stream<Map<String, String?>>.empty(),
       ) as Stream<Map<String, String?>>;
 
   @override
   Stream<String> watchStatus(String? tableId, {String? gameId}) => super.noSuchMethod(
-    Invocation.method(#watchStatus, [tableId], {#gameId: gameId}),
+    Invocation.method(#watchStatus, [tableId], gameId == null ? {} : {#gameId: gameId}),
     returnValue: const Stream<String>.empty(),
   ) as Stream<String>;
 
   @override
   Stream<GameState> watchGameState(String? tableId, {String? gameId}) => super.noSuchMethod(
-    Invocation.method(#watchGameState, [tableId], {#gameId: gameId}),
+    Invocation.method(#watchGameState, [tableId], gameId == null ? {} : {#gameId: gameId}),
     returnValue: const Stream<GameState>.empty(),
   ) as Stream<GameState>;
 
@@ -89,13 +89,13 @@ class MockTableRepository extends Mock implements TableRepository {
 
   @override
   Future<void> toggleRiichi(String? tableId, {String? gameId}) => super.noSuchMethod(
-    Invocation.method(#toggleRiichi, [tableId], {#gameId: gameId}),
+    Invocation.method(#toggleRiichi, [tableId], gameId == null ? {} : {#gameId: gameId}),
     returnValue: Future<void>.value(),
   ) as Future<void>;
 
   @override
   Future<void> startGame(String? tableId, {String? gameId}) => super.noSuchMethod(
-    Invocation.method(#startGame, [tableId], {#gameId: gameId}),
+    Invocation.method(#startGame, [tableId], gameId == null ? {} : {#gameId: gameId}),
     returnValue: Future<void>.value(),
   ) as Future<void>;
 
@@ -122,20 +122,20 @@ class MockTableRepository extends Mock implements TableRepository {
   @override
   Future<void> randomizeSeats(String? tableId, int? playerCount, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#randomizeSeats, [tableId, playerCount], {#gameId: gameId}),
+        Invocation.method(#randomizeSeats, [tableId, playerCount], gameId == null ? {} : {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
   @override
   Future<void> chooseDealer(String? tableId, int? playerCount, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#chooseDealer, [tableId, playerCount], {#gameId: gameId}),
+        Invocation.method(#chooseDealer, [tableId, playerCount], gameId == null ? {} : {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
   @override
   Future<void> advanceRound(String? tableId, {String? gameId}) => super.noSuchMethod(
-    Invocation.method(#advanceRound, [tableId], {#gameId: gameId}),
+    Invocation.method(#advanceRound, [tableId], gameId == null ? {} : {#gameId: gameId}),
     returnValue: Future<void>.value(),
   ) as Future<void>;
 }
