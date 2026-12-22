@@ -70,16 +70,20 @@ class _JoinTablePageState extends State<JoinTablePage> {
         return;
       }
 
-      final gameId = table.currentGameId;
-      if (gameId == null || gameId.isEmpty) {
-        _message('この卓には参加できる待機中のゲームがありません。卓の作成者に確認してください。');
-        return;
-      }
-
       final registerMember =
           widget.registerMember ?? _repository.joinWaitingTable;
       await registerMember(table.id);
       if (!mounted) return;
+
+      // ゲーム一覧の読み取りは卓メンバー登録後に行う（Firestore Rules上、
+      // ゲーム一覧の取得は卓メンバーに限定されている）。
+      final gameId = table.currentGameId ??
+          await _repository.findWaitingGameId(table.id);
+      if (!mounted) return;
+      if (gameId == null || gameId.isEmpty) {
+        _message('この卓には参加できる待機中のゲームがありません。卓の作成者に確認してください。');
+        return;
+      }
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
