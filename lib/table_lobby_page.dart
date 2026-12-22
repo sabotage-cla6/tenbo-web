@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'game_info.dart';
 import 'in_game_page.dart';
 import 'table_repository.dart';
 
@@ -266,7 +267,7 @@ class TableLobbyPage extends StatelessWidget {
                       children: [
                         const Expanded(
                           child: Text(
-                            '対局開始待ち',
+                            gameId == null ? '対局開始待ち' : 'ゲーム待機ロビー',
                             style: TextStyle(
                               color: _ink,
                               fontSize: 24,
