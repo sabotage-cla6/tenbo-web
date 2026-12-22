@@ -92,6 +92,7 @@ class _AuthenticatedHomeGateState extends State<AuthenticatedHomeGate> {
 
         return TableLobbyPage(
           tableId: table.id,
+          gameId: table.currentGameId,
           tableName: table.name,
           playerCount: table.playerCount,
           settings: table.settings,

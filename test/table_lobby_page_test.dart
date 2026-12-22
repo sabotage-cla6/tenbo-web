@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:tenbo_web/game_info.dart';
 import 'package:tenbo_web/table_lobby_page.dart';
 import 'package:tenbo_web/table_repository.dart';
 import 'helpers/mock_table_repository.dart';
@@ -224,7 +225,9 @@ void main() {
         }),
       );
 
-      await tester.tap(find.text('空席（クリックして参加）').first);
+      final seat = find.text('空席（クリックして参加）').first;
+      await tester.ensureVisible(seat);
+      await tester.tap(seat);
       await tester.pump();
 
       expect(selectedWind, '東');
@@ -427,6 +430,140 @@ void main() {
       expect(find.text('第2戦'), findsOneWidget);
       expect(find.text('第1戦'), findsOneWidget);
       expect(find.text('修正'), findsNWidgets(2));
+    });
+
+    testWidgets('ゲーム一覧を表示し、ゲーム作成ボタンで新しいゲーム待機ロビーへ遷移する', (tester) async {
+      final repository = MockTableRepository();
+      final gameInfo = GameInfo(
+        id: 'game-new',
+        tableId: 'table-123',
+        tableName: 'テスト卓',
+        playerCount: 3,
+        settings: const {
+          'startingPoints': 35000,
+          'returnPoints': 40000,
+          'uma': [20, 0, -20],
+          'honbaPoints': 300,
+          'allowNegativePoints': true,
+          'rounding': 'round',
+        },
+        status: 'waiting',
+        seats: const {
+          'east': 'owner-1',
+          'south': null,
+          'west': null,
+          'north': null,
+        },
+        state: const {},
+      );
+      when(repository.watchGames('table-123')).thenAnswer(
+        (_) => Stream.value([gameInfo]),
+      );
+      when(repository.createGame('table-123'))
+          .thenAnswer((_) async => 'game-new');
+      when(repository.watchGame('table-123', 'game-new'))
+          .thenAnswer((_) => Stream.value(gameInfo));
+      when(repository.watchMembers('table-123')).thenAnswer(
+        (_) => Stream.value(const [
+          TableMember(uid: 'owner-1', displayName: 'テストプレイヤー', isOwner: true),
+        ]),
+      );
+
+      await tester.pumpWidget(buildLobby(repository: repository));
+      await tester.pump();
+
+      expect(find.text('ゲーム一覧'), findsOneWidget);
+      expect(find.text('3人麻雀 ・ 35,000点持ち'), findsOneWidget);
+      expect(find.text('1/3人'), findsOneWidget);
+
+      await tester.tap(find.text('ゲームを作成'));
+      await tester.pumpAndSettle();
+
+      verify(repository.createGame('table-123')).called(1);
+      expect(find.text('ゲーム待機ロビー'), findsOneWidget);
+      expect(find.text('game-new'), findsOneWidget);
+      expect(find.text('3人麻雀 ・ 35,000点持ち ・ 40,000点返し'), findsOneWidget);
+    });
+
+    testWidgets('ゲーム待機ロビーで参加・退出・開始をgameId単位で呼び出す', (tester) async {
+      final repository = MockTableRepository();
+      final gameInfo = GameInfo(
+        id: 'game-456',
+        tableId: 'table-123',
+        tableName: 'テスト卓',
+        playerCount: 3,
+        settings: const {
+          'startingPoints': 35000,
+          'returnPoints': 40000,
+          'uma': [20, 0, -20],
+          'honbaPoints': 300,
+          'allowNegativePoints': true,
+          'rounding': 'round',
+        },
+        status: 'waiting',
+        seats: const {
+          'east': 'owner-1',
+          'south': 'guest-2',
+          'west': 'guest-3',
+          'north': null,
+        },
+        state: const {},
+      );
+      when(repository.watchGame('table-123', 'game-456'))
+          .thenAnswer((_) => Stream.value(gameInfo));
+      when(repository.watchMembers('table-123')).thenAnswer(
+        (_) => Stream.value(const [
+          TableMember(uid: 'owner-1', displayName: 'プレイヤーA', isOwner: true),
+          TableMember(uid: 'guest-2', displayName: 'プレイヤーB', isOwner: false),
+          TableMember(uid: 'guest-3', displayName: 'プレイヤーC', isOwner: false),
+        ]),
+      );
+      when(repository.joinGame('table-123', 'game-456', '東'))
+          .thenAnswer((_) async {});
+      when(repository.leaveGame('table-123', 'game-456'))
+          .thenAnswer((_) async {});
+      when(repository.startGame('table-123', gameId: 'game-456'))
+          .thenAnswer((_) async {});
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TableLobbyPage(
+            tableId: 'table-123',
+            gameId: 'game-456',
+            tableName: 'テスト卓',
+            playerCount: 4,
+            settings: const {'startingPoints': 25000},
+            ownerName: 'プレイヤーA',
+            currentUserUid: 'owner-1',
+            repository: repository,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('ゲームID'), findsOneWidget);
+      expect(find.text('game-456'), findsOneWidget);
+      expect(find.text('3人麻雀 ・ 35,000点持ち ・ 40,000点返し'), findsOneWidget);
+      expect(find.text('北'), findsNothing);
+
+      final seat = find.widgetWithText(InkWell, 'プレイヤーA');
+      await tester.ensureVisible(seat);
+      await tester.pumpAndSettle();
+      await tester.tap(seat);
+      await tester.pump();
+      verify(repository.joinGame('table-123', 'game-456', '東')).called(1);
+
+      final leaveButton = find.widgetWithText(OutlinedButton, 'このゲームから退出');
+      await tester.ensureVisible(leaveButton);
+      await tester.tap(leaveButton);
+      await tester.pump();
+      verify(repository.leaveGame('table-123', 'game-456')).called(1);
+
+      final startButton = find.widgetWithText(FilledButton, '対局を開始する');
+      await tester.ensureVisible(startButton);
+      await tester.tap(startButton);
+      await tester.pump();
+      verify(repository.startGame('table-123', gameId: 'game-456')).called(1);
     });
   });
 }

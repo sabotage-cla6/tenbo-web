@@ -3,6 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:tenbo_web/game_info.dart';
 import 'package:tenbo_web/table_repository.dart';
 
 class MockTableAuth extends Mock implements TableAuth {}
@@ -51,6 +52,46 @@ class MockTableStore extends Mock implements TableStore {
       ) as Future<void>;
 
   @override
+  Future<String> createGame(String? tableId, String? uid) =>
+      super.noSuchMethod(
+        Invocation.method(#createGame, [tableId, uid]),
+        returnValue: Future<String>.value('game-123'),
+      ) as Future<String>;
+
+  @override
+  Stream<List<GameInfo>> watchGames(String? tableId) =>
+      super.noSuchMethod(
+        Invocation.method(#watchGames, [tableId]),
+        returnValue: const Stream<List<GameInfo>>.empty(),
+      ) as Stream<List<GameInfo>>;
+
+  @override
+  Stream<GameInfo?> watchGame(String? tableId, String? gameId) =>
+      super.noSuchMethod(
+        Invocation.method(#watchGame, [tableId, gameId]),
+        returnValue: const Stream<GameInfo?>.empty(),
+      ) as Stream<GameInfo?>;
+
+  @override
+  Future<void> joinGame(
+    String? tableId,
+    String? gameId,
+    String? wind,
+    String? uid,
+  ) =>
+      super.noSuchMethod(
+        Invocation.method(#joinGame, [tableId, gameId, wind, uid]),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
+
+  @override
+  Future<void> leaveGame(String? tableId, String? gameId, String? uid) =>
+      super.noSuchMethod(
+        Invocation.method(#leaveGame, [tableId, gameId, uid]),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
+
+  @override
   Stream<List<TableMember>> watchMembers(String? tableId) =>
       super.noSuchMethod(
         Invocation.method(#watchMembers, [tableId]),
@@ -72,20 +113,81 @@ class MockTableStore extends Mock implements TableStore {
       ) as Stream<String>;
 
   @override
-  Stream<GameState> watchGameState(String? tableId) =>
-      super.noSuchMethod(Invocation.method(#watchGameState, [tableId]),
-        returnValue: const Stream<GameState>.empty()) as Stream<GameState>;
-  @override
-  Future<void> advanceRound(String? tableId, String? uid) =>
+  Stream<GameState> watchGameState(String? tableId, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#advanceRound, [tableId, uid]),
+        Invocation.method(#watchGameState, [tableId], {#gameId: gameId}),
+        returnValue: const Stream<GameState>.empty(),
+      ) as Stream<GameState>;
+
+  @override
+  Future<void> createScoreRequest(
+    String? tableId,
+    String? winnerUid,
+    Map<String, int>? payments,
+    bool? isTsumo,
+    int? kyotakuAmount, {
+    String? gameId,
+  }) =>
+      super.noSuchMethod(
+        Invocation.method(
+          #createScoreRequest,
+          [tableId, winnerUid, payments, isTsumo, kyotakuAmount],
+          {#gameId: gameId},
+        ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
   @override
-  Future<void> toggleRiichi(String? tableId, String? uid) =>
-      super.noSuchMethod(Invocation.method(#toggleRiichi, [tableId, uid]),
-        returnValue: Future<void>.value()) as Future<void>;
+  Future<void> cancelScoreRequest(
+    String? tableId,
+    String? winnerUid, {
+    String? gameId,
+  }) =>
+      super.noSuchMethod(
+        Invocation.method(
+          #cancelScoreRequest,
+          [tableId, winnerUid],
+          {#gameId: gameId},
+        ),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
+
+  @override
+  Future<void> confirmScorePayment(
+    String? tableId,
+    String? payerUid, {
+    String? gameId,
+  }) =>
+      super.noSuchMethod(
+        Invocation.method(
+          #confirmScorePayment,
+          [tableId, payerUid],
+          {#gameId: gameId},
+        ),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
+
+  @override
+  Future<void> advanceRound(String? tableId, String? uid, {String? gameId}) =>
+      super.noSuchMethod(
+        Invocation.method(#advanceRound, [tableId, uid], {#gameId: gameId}),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
+
+  @override
+  Future<void> settleGame(String? tableId, String? uid, {String? gameId}) =>
+      super.noSuchMethod(
+        Invocation.method(#settleGame, [tableId, uid], {#gameId: gameId}),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
+
+  @override
+  Future<void> toggleRiichi(String? tableId, String? uid, {String? gameId}) =>
+      super.noSuchMethod(
+        Invocation.method(#toggleRiichi, [tableId, uid], {#gameId: gameId}),
+        returnValue: Future<void>.value(),
+      ) as Future<void>;
+
   @override
   Stream<List<GameResultRecord>> watchGameResults(String? tableId) =>
       super.noSuchMethod(
@@ -101,23 +203,41 @@ class MockTableStore extends Mock implements TableStore {
       ) as Future<void>;
 
   @override
-  Future<void> startGame(String? tableId, String? uid) =>
+  Future<void> startGame(String? tableId, String? uid, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#startGame, [tableId, uid]),
+        Invocation.method(#startGame, [tableId, uid], {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
   @override
-  Future<void> randomizeSeats(String? tableId, int? playerCount, String? uid) =>
+  Future<void> randomizeSeats(
+    String? tableId,
+    int? playerCount,
+    String? uid, {
+    String? gameId,
+  }) =>
       super.noSuchMethod(
-        Invocation.method(#randomizeSeats, [tableId, playerCount, uid]),
+        Invocation.method(
+          #randomizeSeats,
+          [tableId, playerCount, uid],
+          {#gameId: gameId},
+        ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
   @override
-  Future<void> chooseDealer(String? tableId, int? playerCount, String? uid) =>
+  Future<void> chooseDealer(
+    String? tableId,
+    int? playerCount,
+    String? uid, {
+    String? gameId,
+  }) =>
       super.noSuchMethod(
-        Invocation.method(#chooseDealer, [tableId, playerCount, uid]),
+        Invocation.method(
+          #chooseDealer,
+          [tableId, playerCount, uid],
+          {#gameId: gameId},
+        ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
@@ -222,11 +342,149 @@ void main() {
       displayName: anyNamed('displayName'),
     )).thenAnswer((_) async {});
     when(store.assignSeat(any, any, any)).thenAnswer((_) async {});
-    when(store.startGame(any, any)).thenAnswer((_) async {});
-    when(store.toggleRiichi(any, any)).thenAnswer((_) async {});
-    when(store.randomizeSeats(any, any, any)).thenAnswer((_) async {});
-    when(store.chooseDealer(any, any, any)).thenAnswer((_) async {});
-    when(store.advanceRound(any, any)).thenAnswer((_) async {});
+    when(store.joinGame(any, any, any, any)).thenAnswer((_) async {});
+    when(store.leaveGame(any, any, any)).thenAnswer((_) async {});
+    when(store.startGame(any, any, gameId: anyNamed('gameId')))
+        .thenAnswer((_) async {});
+    when(store.toggleRiichi(any, any, gameId: anyNamed('gameId')))
+        .thenAnswer((_) async {});
+    when(store.randomizeSeats(any, any, any, gameId: anyNamed('gameId')))
+        .thenAnswer((_) async {});
+    when(store.chooseDealer(any, any, any, gameId: anyNamed('gameId')))
+        .thenAnswer((_) async {});
+    when(store.advanceRound(any, any, gameId: anyNamed('gameId')))
+        .thenAnswer((_) async {});
+    when(store.settleGame(any, any, gameId: anyNamed('gameId')))
+        .thenAnswer((_) async {});
+    when(store.createScoreRequest(
+      any,
+      any,
+      any,
+      any,
+      any,
+      gameId: anyNamed('gameId'),
+    )).thenAnswer((_) async {});
+    when(store.cancelScoreRequest(any, any, gameId: anyNamed('gameId')))
+        .thenAnswer((_) async {});
+    when(store.confirmScorePayment(any, any, gameId: anyNamed('gameId')))
+        .thenAnswer((_) async {});
+  });
+
+  group('TableRepository games', () {
+    test('ログイン済みユーザーは卓にゲームを作成できる', () async {
+      when(store.createGame('table-123', 'user-123'))
+          .thenAnswer((_) async => 'game-123');
+
+      final gameId = await repository.createGame('table-123');
+
+      expect(gameId, 'game-123');
+      verify(store.createGame('table-123', 'user-123')).called(1);
+    });
+
+    test('未ログインならゲームを作成できない', () async {
+      when(auth.currentUser).thenReturn(null);
+
+      await expectLater(
+        repository.createGame('table-123'),
+        throwsA(isA<StateError>()),
+      );
+
+      verifyNever(store.createGame(any, any));
+    });
+
+    test('ゲーム一覧をストアから購読する', () {
+      final games = Stream<List<GameInfo>>.value(const []);
+
+      when(store.watchGames('table-123')).thenAnswer((_) => games);
+
+      expect(repository.watchGames('table-123'), same(games));
+      verify(store.watchGames('table-123')).called(1);
+    });
+
+    test('未ログインならゲーム一覧を購読できない', () {
+      when(auth.currentUser).thenReturn(null);
+
+      expect(
+        repository.watchGames('table-123'),
+        emitsError(isA<StateError>()),
+      );
+      verifyNever(store.watchGames(any));
+    });
+
+    test('単一ゲームをストアから購読する', () {
+      final game = Stream<GameInfo?>.value(null);
+      when(store.watchGame('table-123', 'game-123')).thenAnswer((_) => game);
+
+      expect(repository.watchGame('table-123', 'game-123'), same(game));
+      verify(store.watchGame('table-123', 'game-123')).called(1);
+    });
+
+    test('ログイン済みユーザーはゲームに参加・退出できる', () async {
+      await repository.joinGame('table-123', 'game-123', '東');
+      verify(store.joinGame('table-123', 'game-123', '東', 'user-123')).called(1);
+
+      await repository.leaveGame('table-123', 'game-123');
+      verify(store.leaveGame('table-123', 'game-123', 'user-123')).called(1);
+    });
+
+    test('未ログインならゲームに参加・退出できない', () async {
+      when(auth.currentUser).thenReturn(null);
+
+      await expectLater(
+        repository.joinGame('table-123', 'game-123', '東'),
+        throwsA(isA<StateError>()),
+      );
+      await expectLater(
+        repository.leaveGame('table-123', 'game-123'),
+        throwsA(isA<StateError>()),
+      );
+      verifyNever(store.joinGame(any, any, any, any));
+      verifyNever(store.leaveGame(any, any, any));
+    });
+
+    test('gameId指定で対局操作をStoreへ依頼する', () async {
+      final stateStream = Stream<GameState>.empty();
+      when(store.watchGameState('table-123', gameId: 'game-123'))
+          .thenAnswer((_) => stateStream);
+
+      expect(
+        repository.watchGameState('table-123', gameId: 'game-123'),
+        same(stateStream),
+      );
+      await repository.randomizeSeats('table-123', 4, gameId: 'game-123');
+      await repository.chooseDealer('table-123', 4, gameId: 'game-123');
+      await repository.startGame('table-123', gameId: 'game-123');
+      await repository.toggleRiichi('table-123', gameId: 'game-123');
+      await repository.createScoreRequest(
+        'table-123',
+        gameId: 'game-123',
+        winnerUid: 'user-123',
+        payments: const {'other': 8000},
+        isTsumo: false,
+        kyotakuAmount: 1000,
+      );
+      await repository.cancelScoreRequest('table-123', gameId: 'game-123');
+      await repository.confirmScorePayment('table-123', gameId: 'game-123');
+      await repository.advanceRound('table-123', gameId: 'game-123');
+      await repository.settleGame('table-123', gameId: 'game-123');
+
+      verify(store.randomizeSeats('table-123', 4, 'user-123', gameId: 'game-123')).called(1);
+      verify(store.chooseDealer('table-123', 4, 'user-123', gameId: 'game-123')).called(1);
+      verify(store.startGame('table-123', 'user-123', gameId: 'game-123')).called(1);
+      verify(store.toggleRiichi('table-123', 'user-123', gameId: 'game-123')).called(1);
+      verify(store.createScoreRequest(
+        'table-123',
+        'user-123',
+        const {'other': 8000},
+        false,
+        1000,
+        gameId: 'game-123',
+      )).called(1);
+      verify(store.cancelScoreRequest('table-123', 'user-123', gameId: 'game-123')).called(1);
+      verify(store.confirmScorePayment('table-123', 'user-123', gameId: 'game-123')).called(1);
+      verify(store.advanceRound('table-123', 'user-123', gameId: 'game-123')).called(1);
+      verify(store.settleGame('table-123', 'user-123', gameId: 'game-123')).called(1);
+    });
   });
 
   group('TableRepository.createTable', () {
