@@ -355,7 +355,7 @@ class TableLobbyPage extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             gameId == null ? '対局開始待ち' : 'ゲーム待機ロビー',
                             style: TextStyle(
