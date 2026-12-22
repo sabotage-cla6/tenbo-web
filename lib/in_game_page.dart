@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'table_lobby_page.dart';
@@ -214,9 +215,22 @@ class InGamePage extends StatelessWidget {
     try {
       if (tableId == null) throw StateError('卓情報を取得できません。');
       await _repository.advanceRound(tableId!, gameId: gameId);
-    } catch (error) {
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[tenbo][InGamePage._advanceRound] failed '
+        'tableId=$tableId gameId=$gameId '
+        'errorType=${error.runtimeType} error=$error',
+      );
+      debugPrintStack(
+        label: '[tenbo][InGamePage._advanceRound] stack trace',
+        stackTrace: stackTrace,
+      );
       if (!context.mounted) return;
-      final message = error is StateError ? error.message.toString() : '次局への進行に失敗しました。';
+      final message = error is StateError
+          ? error.message.toString()
+          : error is FirebaseException
+              ? '次局への進行に失敗しました（Firestore: ${error.code}）。'
+              : '次局への進行に失敗しました（${error.runtimeType}）。';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
   }
