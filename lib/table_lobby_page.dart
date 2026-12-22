@@ -57,12 +57,13 @@ class TableLobbyPage extends StatelessWidget {
     );
   }
 
-  String _formatUma() {
-    final uma = settings['uma'];
+  String _formatUma([Map<String, dynamic>? source]) {
+    final effectiveSettings = source ?? settings;
+    final uma = effectiveSettings['uma'];
     if (uma is List && uma.isNotEmpty) {
       return uma.map((value) => value.toString()).join(' / ');
     }
-    return switch (settings['umaType']) {
+    return switch (effectiveSettings['umaType']) {
       '10-30' => '30 / 10 / -10 / -30',
       '10-20' => '20 / 10 / -10 / -20',
       '5-10' => '10 / 5 / -5 / -10',
@@ -71,7 +72,7 @@ class TableLobbyPage extends StatelessWidget {
     };
   }
 
-  String _formatRounding() => switch (settings['rounding']) {
+  String _formatRounding([Map<String, dynamic>? source]) => switch ((source ?? settings)['rounding']) {
         'round' => '四捨五入',
         '5cut6in' => '五捨六入',
         'none' => '丸めなし',
@@ -172,17 +173,47 @@ class TableLobbyPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final safePlayerCount = playerCount == 3 ? 3 : 4;
+    if (gameId == null) return _buildLobby(context);
+    return StreamBuilder<GameInfo?>(
+      stream: _repository.watchGame(tableId, gameId!),
+      builder: (context, snapshot) {
+        final game = snapshot.data;
+        if (game == null) {
+          return Scaffold(
+            body: Center(
+              child: snapshot.hasError
+                  ? const Text('ゲーム情報を取得できませんでした。')
+                  : const CircularProgressIndicator(),
+            ),
+          );
+        }
+        return _buildLobby(
+          context,
+          lobbyPlayerCount: game.playerCount,
+          lobbySettings: game.settings,
+        );
+      },
+    );
+  }
+
+  Widget _buildLobby(
+    BuildContext context, {
+    int? lobbyPlayerCount,
+    Map<String, dynamic>? lobbySettings,
+  }) {
+    final effectivePlayerCount = lobbyPlayerCount ?? playerCount;
+    final effectiveSettings = lobbySettings ?? settings;
+    final safePlayerCount = effectivePlayerCount == 3 ? 3 : 4;
     final rules = [
       '${safePlayerCount}人麻雀',
-      '${_formatPoints(settings['startingPoints'])}点持ち',
-      '${_formatPoints(settings['returnPoints'])}点返し',
+      '${_formatPoints(effectiveSettings['startingPoints'])}点持ち',
+      '${_formatPoints(effectiveSettings['returnPoints'])}点返し',
     ].join(' ・ ');
     final details = [
-      'ウマ：${_formatUma()}',
-      '積み棒：${_formatPoints(settings['honbaPoints'])}点',
-      '箱下精算：${settings['allowNegativePoints'] == true ? 'あり' : 'なし'}',
-      '端数処理：${_formatRounding()}',
+      'ウマ：${_formatUma(effectiveSettings)}',
+      '積み棒：${_formatPoints(effectiveSettings['honbaPoints'])}点',
+      '箱下精算：${effectiveSettings['allowNegativePoints'] == true ? 'あり' : 'なし'}',
+      '端数処理：${_formatRounding(effectiveSettings)}',
     ].join('  /  ');
 
     return Scaffold(
@@ -312,6 +343,23 @@ class TableLobbyPage extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 12),
+                          if (gameId != null) ...[
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                const Icon(Icons.grid_view_rounded, size: 16, color: Colors.black45),
+                                const SizedBox(width: 6),
+                                const Text('ゲームID', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: SelectableText(
+                                    gameId!,
+                                    style: const TextStyle(color: _green, fontSize: 12, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                           Row(
                             children: [
                               const Icon(Icons.key_outlined,
@@ -551,9 +599,31 @@ class TableLobbyPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     const SizedBox(height: 10),
+                    if (gameId != null)
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          try {
+                            await _repository.leaveGame(tableId, gameId!);
+                            if (context.mounted) Navigator.of(context).pop();
+                          } catch (error) {
+                            if (!context.mounted) return;
+                            final message = error is StateError
+                                ? error.message.toString()
+                                : 'ゲームから退出できませんでした。';
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+                          }
+                        },
+                        icon: const Icon(Icons.logout),
+                        label: const Text('このゲームから退出'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF8A514A),
+                          side: const BorderSide(color: Color(0xFFD8BDB8)),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
                     OutlinedButton.icon(
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.logout),
+                      icon: const Icon(Icons.home_outlined),
                       label: const Text('ロビーから退出してホームに戻る'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFF8A514A),
