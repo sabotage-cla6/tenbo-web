@@ -354,7 +354,7 @@ service cloud.firestore {
               )
               && resource.data.game.get('pendingSettlement', null) == null
               && resource.data.game.roundAdvance is map
-              && request.resource.data.game.diff(resource.data.game).affectedKeys().hasOnly(['round', 'roundAdvance', 'players'])
+              && request.resource.data.game.diff(resource.data.game).affectedKeys().hasOnly(['round', 'roundAdvance', 'players', 'drawDeclarations', 'drawSettlement'])
               && request.resource.data.game.get('roundAdvance', null) == null
               // 次局開始時は全員のリーチ状態を解除するが、持ち点は変更しない。
               && request.resource.data.game.players.diff(resource.data.game.players).affectedKeys().hasOnly([
