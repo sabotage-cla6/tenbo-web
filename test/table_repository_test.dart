@@ -24,6 +24,13 @@ class MockTableStore extends Mock implements TableStore {
       ) as Future<String>;
 
   @override
+  Future<String?> findWaitingGameId(String? tableId) =>
+      super.noSuchMethod(
+        Invocation.method(#findWaitingGameId, [tableId]),
+        returnValue: Future<String?>.value(null),
+      ) as Future<String?>;
+
+  @override
   Future<TableInfo?> findWaitingTableById(String? tableId) =>
       super.noSuchMethod(
         Invocation.method(#findWaitingTableById, [tableId]),
@@ -99,23 +106,23 @@ class MockTableStore extends Mock implements TableStore {
       ) as Stream<List<TableMember>>;
 
   @override
-  Stream<Map<String, String?>> watchSeats(String? tableId) =>
+  Stream<Map<String, String?>> watchSeats(String? tableId, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#watchSeats, [tableId]),
+        Invocation.method(#watchSeats, [tableId], gameId == null ? {} : {#gameId: gameId}),
         returnValue: const Stream<Map<String, String?>>.empty(),
       ) as Stream<Map<String, String?>>;
 
   @override
-  Stream<String> watchStatus(String? tableId) =>
+  Stream<String> watchStatus(String? tableId, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#watchStatus, [tableId]),
+        Invocation.method(#watchStatus, [tableId], gameId == null ? {} : {#gameId: gameId}),
         returnValue: const Stream<String>.empty(),
       ) as Stream<String>;
 
   @override
   Stream<GameState> watchGameState(String? tableId, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#watchGameState, [tableId], {#gameId: gameId}),
+        Invocation.method(#watchGameState, [tableId], gameId == null ? {} : {#gameId: gameId}),
         returnValue: const Stream<GameState>.empty(),
       ) as Stream<GameState>;
 
@@ -132,7 +139,7 @@ class MockTableStore extends Mock implements TableStore {
         Invocation.method(
           #createScoreRequest,
           [tableId, winnerUid, payments, isTsumo, kyotakuAmount],
-          {#gameId: gameId},
+          gameId == null ? {} : {#gameId: gameId},
         ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
@@ -147,7 +154,7 @@ class MockTableStore extends Mock implements TableStore {
         Invocation.method(
           #cancelScoreRequest,
           [tableId, winnerUid],
-          {#gameId: gameId},
+          gameId == null ? {} : {#gameId: gameId},
         ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
@@ -162,7 +169,7 @@ class MockTableStore extends Mock implements TableStore {
         Invocation.method(
           #confirmScorePayment,
           [tableId, payerUid],
-          {#gameId: gameId},
+          gameId == null ? {} : {#gameId: gameId},
         ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
@@ -170,21 +177,21 @@ class MockTableStore extends Mock implements TableStore {
   @override
   Future<void> advanceRound(String? tableId, String? uid, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#advanceRound, [tableId, uid], {#gameId: gameId}),
+        Invocation.method(#advanceRound, [tableId, uid], gameId == null ? {} : {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
   @override
   Future<void> settleGame(String? tableId, String? uid, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#settleGame, [tableId, uid], {#gameId: gameId}),
+        Invocation.method(#settleGame, [tableId, uid], gameId == null ? {} : {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
   @override
   Future<void> toggleRiichi(String? tableId, String? uid, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#toggleRiichi, [tableId, uid], {#gameId: gameId}),
+        Invocation.method(#toggleRiichi, [tableId, uid], gameId == null ? {} : {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
@@ -205,7 +212,7 @@ class MockTableStore extends Mock implements TableStore {
   @override
   Future<void> startGame(String? tableId, String? uid, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#startGame, [tableId, uid], {#gameId: gameId}),
+        Invocation.method(#startGame, [tableId, uid], gameId == null ? {} : {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
@@ -220,7 +227,7 @@ class MockTableStore extends Mock implements TableStore {
         Invocation.method(
           #randomizeSeats,
           [tableId, playerCount, uid],
-          {#gameId: gameId},
+          gameId == null ? {} : {#gameId: gameId},
         ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
@@ -236,7 +243,7 @@ class MockTableStore extends Mock implements TableStore {
         Invocation.method(
           #chooseDealer,
           [tableId, playerCount, uid],
-          {#gameId: gameId},
+          gameId == null ? {} : {#gameId: gameId},
         ),
         returnValue: Future<void>.value(),
       ) as Future<void>;

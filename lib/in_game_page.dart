@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'table_lobby_page.dart';
@@ -20,6 +22,7 @@ class InGamePage extends StatelessWidget {
     this.kyotaku = 0,
     this.startingPoints = 25000,
     this.tableId,
+    this.gameId,
     this.currentUserUid,
     this.gameStateStream,
     this.repository,
@@ -35,6 +38,7 @@ class InGamePage extends StatelessWidget {
   final int kyotaku;
   final int startingPoints;
   final String? tableId;
+  final String? gameId;
   final String? currentUserUid;
   final Stream<GameState>? gameStateStream;
   final TableRepository? repository;
@@ -49,7 +53,7 @@ class InGamePage extends StatelessWidget {
       if (onRiichi != null) {
         await onRiichi!();
       } else if (tableId != null) {
-        await _repository.toggleRiichi(tableId!);
+        await _repository.toggleRiichi(tableId!, gameId: gameId);
       } else {
         throw StateError('卓情報を取得できません。');
       }
@@ -68,7 +72,7 @@ class InGamePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stream = gameStateStream ?? (tableId == null ? null : _repository.watchGameState(tableId!));
+    final stream = gameStateStream ?? (tableId == null ? null : _repository.watchGameState(tableId!, gameId: gameId));
     if (stream == null) return _buildPage(context, null);
     return StreamBuilder<GameState>(
       stream: stream,
@@ -102,7 +106,7 @@ class InGamePage extends StatelessWidget {
             comparisonScore: comparisonScore,
             pendingDelta: _pendingDelta(player, gameState),
             onConfirmPayment: _canConfirmPayment(player, gameState, selfUid)
-                ? () => _confirmPayment(context)
+                ? () => _confirmPayment(context, gameState: gameState)
                 : null,
             onRiichi: null,
             onWin: null,
@@ -129,7 +133,7 @@ class InGamePage extends StatelessWidget {
           isSelf: player.uid == selfPlayer.uid,
           pendingDelta: _pendingDelta(player, gameState),
           onConfirmPayment: _canConfirmPayment(player, gameState, selfUid)
-              ? () => _confirmPayment(context)
+              ? () => _confirmPayment(context, gameState: gameState)
               : null,
           onRiichi: player.uid == selfUid && (player.isRiichi || player.score >= 1000)
               ? () => _toggleRiichi(context) : null,
@@ -148,7 +152,15 @@ class InGamePage extends StatelessWidget {
   }
 
   int? _pendingDelta(GamePlayer player, GameState? state) {
-    if (state == null || state.pendingWinnerUid == null || player.uid == null) return null;
+    if (state == null || player.uid == null) return null;
+    if (state.drawTransfers.containsKey(player.uid)) {
+      return -state.drawTransfers[player.uid]!.values.fold<int>(0, (sum, value) => sum + value);
+    }
+    for (final transfers in state.drawTransfers.values) {
+      final amount = transfers[player.uid];
+      if (amount != null) return amount;
+    }
+    if (state.pendingWinnerUid == null) return null;
     if (player.uid == state.pendingWinnerUid) {
       final payments = state.pendingIsTsumo
           ? state.pendingPayments.values.fold<int>(0, (sum, amount) => sum + amount)
@@ -166,16 +178,59 @@ class InGamePage extends StatelessWidget {
       state != null &&
       player.uid != null &&
       player.uid == selfUid &&
-      state.pendingWinnerUid != null &&
-      state.pendingPayments.containsKey(player.uid);
+      ((state.pendingWinnerUid != null && state.pendingPayments.containsKey(player.uid)) ||
+          state.drawPendingPayers.contains(player.uid));
+
+  Future<void> _showDrawDialog(BuildContext context, GameState? gameState, String? selfUid) async {
+    if (tableId == null || selfUid == null) return;
+    if (gameState?.pendingWinnerUid != null || gameState?.hasPendingRoundAdvance == true || gameState?.hasPendingDrawPayments == true) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('前局の処理が完了してから流局を宣言してください。')));
+      return;
+    }
+    final previous = gameState?.drawDeclarations[selfUid];
+    final result = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      backgroundColor: const Color(0xFF102619),
+      title: const Text('流局時の宣言', style: TextStyle(color: _gold, fontWeight: FontWeight.bold)),
+      content: Text(previous == null ? '自分の手牌について宣言してください。' : '現在の宣言：${previous ? 'テンパイ' : 'ノーテン'}\n全員が宣言するまでは変更できます。', style: const TextStyle(color: Colors.white)),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('キャンセル')),
+        OutlinedButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('ノーテン')),
+        FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('テンパイ')),
+      ],
+    ));
+    if (result == null || !context.mounted) return;
+    try { await _repository.declareDraw(tableId!, result, gameId: gameId); }
+    catch (error) {
+      if (!context.mounted) return;
+      final message = error is StateError
+          ? error.message.toString()
+          : error is FirebaseException
+              ? '流局の宣言に失敗しました（Firestore: ${error.code}）。'
+              : '流局の宣言に失敗しました（${error.runtimeType}）。';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
 
   Future<void> _advanceRound(BuildContext context) async {
     try {
       if (tableId == null) throw StateError('卓情報を取得できません。');
-      await _repository.advanceRound(tableId!);
-    } catch (error) {
+      await _repository.advanceRound(tableId!, gameId: gameId);
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[tenbo][InGamePage._advanceRound] failed '
+        'tableId=$tableId gameId=$gameId '
+        'errorType=${error.runtimeType} error=$error',
+      );
+      debugPrintStack(
+        label: '[tenbo][InGamePage._advanceRound] stack trace',
+        stackTrace: stackTrace,
+      );
       if (!context.mounted) return;
-      final message = error is StateError ? error.message.toString() : '次局への進行に失敗しました。';
+      final message = error is StateError
+          ? error.message.toString()
+          : error is FirebaseException
+              ? '次局への進行に失敗しました（Firestore: ${error.code}）。'
+              : '次局への進行に失敗しました（${error.runtimeType}）。';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
   }
@@ -183,7 +238,7 @@ class InGamePage extends StatelessWidget {
   Future<void> _settleGame(BuildContext context) async {
     try {
       if (tableId == null) throw StateError('卓情報を取得できません。');
-      await _repository.settleGame(tableId!);
+      await _repository.settleGame(tableId!, gameId: gameId);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('精算結果を記録しました。')),
@@ -195,10 +250,15 @@ class InGamePage extends StatelessWidget {
     }
   }
 
-  Future<void> _confirmPayment(BuildContext context) async {
+  Future<void> _confirmPayment(BuildContext context, {GameState? gameState}) async {
     try {
       if (tableId == null) throw StateError('卓情報を取得できません。');
-      await _repository.confirmScorePayment(tableId!);
+      final uid = currentUserUid ?? _repository.currentUserUid;
+      if (uid != null && gameState?.drawPendingPayers.contains(uid) == true) {
+        await _repository.confirmDrawPayment(tableId!, gameId: gameId);
+      } else {
+        await _repository.confirmScorePayment(tableId!, gameId: gameId);
+      }
     } catch (error) {
       if (!context.mounted) return;
       final message = error is StateError ? error.message.toString() : '点数支払の確定に失敗しました。';
@@ -210,6 +270,7 @@ class InGamePage extends StatelessWidget {
     if (gameState?.isCompleted == true && tableId != null) {
       return TableLobbyPage(
         tableId: tableId!,
+        gameId: gameId,
         tableName: tableName,
         playerCount: players.length,
         settings: {'startingPoints': startingPoints},
@@ -361,7 +422,11 @@ class InGamePage extends StatelessWidget {
                       key: actionDockKey,
                       onCancelScoreRequest: tableId == null
                           ? null
-                          : () => _repository.cancelScoreRequest(tableId!),
+                          : () => _repository.cancelScoreRequest(tableId!, gameId: gameId),
+                      onDraw: () => _showDrawDialog(context, gameState, selfUid),
+                      drawStatus: gameState == null || gameState.drawDeclarations.isEmpty
+                          ? null
+                          : '宣言 ${gameState.drawDeclarations.length}/${displayPlayers.length}',
                       onAction: (action) {
                         if (action == '精算') {
                           _settleGame(context);
@@ -370,7 +435,7 @@ class InGamePage extends StatelessWidget {
                         }
                       },
                       onNextRound: tableId != null && gameState != null &&
-                              gameState.pendingWinnerUid == null && gameState.hasPendingRoundAdvance
+                              gameState.pendingWinnerUid == null && !gameState.hasPendingDrawPayments && gameState.hasPendingRoundAdvance
                           ? () => _advanceRound(context)
                           : null,
                       onWin: selfPlayer == null ? () => _showAction(context, '和了') : null,
@@ -404,6 +469,7 @@ class InGamePage extends StatelessWidget {
                                 };
                                 await _repository.createScoreRequest(
                                   tableId!,
+                                  gameId: gameId,
                                   winnerUid: selfPlayer.uid!,
                                   payments: payments,
                                   isTsumo: isTsumo,
@@ -711,6 +777,8 @@ class _ActionDock extends StatefulWidget {
   const _ActionDock({
     required this.onAction,
     this.onCancelScoreRequest,
+    this.onDraw,
+    this.drawStatus,
     this.onWin,
     this.onNextRound,
     this.scoreRequestBuilder,
@@ -721,6 +789,8 @@ class _ActionDock extends StatefulWidget {
 
   final ValueChanged<String> onAction;
   final Future<void> Function()? onCancelScoreRequest;
+  final VoidCallback? onDraw;
+  final String? drawStatus;
   final VoidCallback? onWin;
   final VoidCallback? onNextRound;
   final Widget Function({
@@ -800,11 +870,13 @@ class _ActionDockState extends State<_ActionDock> {
                 : action.color,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
-              onTap: (action.title == '次局へ' || action.title == '精算') && widget.onNextRound == null
-                  ? null
-                  : action.title == '次局へ'
-                      ? widget.onNextRound
-                      : () => widget.onAction(action.title),
+              onTap: action.title == '流局'
+                  ? widget.onDraw
+                  : (action.title == '次局へ' || action.title == '精算') && widget.onNextRound == null
+                      ? null
+                      : action.title == '次局へ'
+                          ? widget.onNextRound
+                          : () => widget.onAction(action.title),
               borderRadius: BorderRadius.circular(12),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
@@ -815,7 +887,7 @@ class _ActionDockState extends State<_ActionDock> {
                     const SizedBox(height: 3),
                     Text(action.title, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                     Text(
-                      action.subtitle,
+                      action.title == '流局' && widget.drawStatus != null ? widget.drawStatus! : action.subtitle,
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white70, fontSize: 9),
                     ),

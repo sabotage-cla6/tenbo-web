@@ -75,10 +75,21 @@ class _JoinTablePageState extends State<JoinTablePage> {
       await registerMember(table.id);
       if (!mounted) return;
 
+      // ゲーム一覧の読み取りは卓メンバー登録後に行う（Firestore Rules上、
+      // ゲーム一覧の取得は卓メンバーに限定されている）。
+      final gameId = table.currentGameId ??
+          await _repository.findWaitingGameId(table.id);
+      if (!mounted) return;
+      if (gameId == null || gameId.isEmpty) {
+        _message('この卓には参加できる待機中のゲームがありません。卓の作成者に確認してください。');
+        return;
+      }
+
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => TableLobbyPage(
             tableId: table.id,
+            gameId: gameId,
             tableName: table.name,
             playerCount: table.playerCount,
             settings: table.settings,

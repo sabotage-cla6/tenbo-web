@@ -90,11 +90,13 @@ class _CreateTablePageState extends State<CreateTablePage> {
         'yakitoriPoints': yakitori,
         'rounding': _rounding,
       };
-      final tableId = await TableRepository().createTable(
+      final repository = TableRepository();
+      final tableId = await repository.createTable(
         name: name,
         playerCount: playerCount,
         settings: settings,
       );
+      final gameId = await repository.createGame(tableId);
       if (!mounted) return;
 
       final user = FirebaseAuth.instance.currentUser;
@@ -107,10 +109,12 @@ class _CreateTablePageState extends State<CreateTablePage> {
         MaterialPageRoute<void>(
           builder: (_) => TableLobbyPage(
             tableId: tableId,
+            gameId: gameId,
             tableName: name,
             playerCount: playerCount,
             settings: settings,
             ownerName: ownerName,
+            repository: repository,
           ),
         ),
       );

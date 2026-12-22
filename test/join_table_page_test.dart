@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tenbo_web/join_table_page.dart';
+import 'package:tenbo_web/game_info.dart';
 import 'package:tenbo_web/table_lobby_page.dart';
 import 'package:tenbo_web/table_repository.dart';
 import 'helpers/mock_table_repository.dart';
@@ -34,7 +35,19 @@ void main() {
         (tester) async {
       var registeredTableId;
       final repository = MockTableRepository();
-      when(repository.watchStatus('table-123'))
+      when(repository.watchGame('table-123', 'game-123')).thenAnswer(
+        (_) => Stream.value(GameInfo(
+          id: 'game-123',
+          tableId: 'table-123',
+          tableName: '金曜夜セット麻雀',
+          playerCount: 4,
+          settings: const {'startingPoints': 25000, 'returnPoints': 30000},
+          status: 'waiting',
+          seats: const {'east': null, 'south': null, 'west': null, 'north': null},
+          state: const {},
+        )),
+      );
+      when(repository.watchStatus('table-123', gameId: 'game-123'))
           .thenAnswer((_) => Stream<String>.value('waiting'));
       await tester.pumpWidget(
         MaterialApp(
@@ -56,6 +69,7 @@ void main() {
                 name: '金曜夜セット麻雀',
                 ownerName: '作成者',
                 playerCount: 4,
+                currentGameId: 'game-123',
                 settings: {
                   'startingPoints': 25000,
                   'returnPoints': 30000,
@@ -77,7 +91,7 @@ void main() {
       expect(find.text('table-123'), findsOneWidget);
       expect(find.text('作成者'), findsOneWidget);
       expect(find.text('参加者2'), findsOneWidget);
-      verify(repository.watchStatus('table-123')).called(greaterThan(0));
+      verify(repository.watchStatus('table-123', gameId: 'game-123')).called(greaterThan(0));
     });
 
     testWidgets('該当する卓がなければロビーへ遷移しない', (tester) async {

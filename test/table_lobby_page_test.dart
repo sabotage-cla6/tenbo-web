@@ -511,6 +511,11 @@ void main() {
       );
       when(repository.watchGame('table-123', 'game-456'))
           .thenAnswer((_) => Stream.value(gameInfo));
+      when(repository.watchSeats('table-123', gameId: 'game-456')).thenAnswer(
+        (_) => Stream.value(gameInfo.windSeats),
+      );
+      when(repository.watchStatus('table-123', gameId: 'game-456'))
+          .thenAnswer((_) => Stream.value('waiting'));
       when(repository.watchMembers('table-123')).thenAnswer(
         (_) => Stream.value(const [
           TableMember(uid: 'owner-1', displayName: 'プレイヤーA', isOwner: true),
