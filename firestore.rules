@@ -824,7 +824,7 @@ service cloud.firestore {
               && resource.data.state.get('pendingSettlement', null) == null
               && resource.data.state.roundAdvance is map
               && request.resource.data.state.diff(resource.data.state).affectedKeys()
-                .hasOnly(['round', 'roundAdvance', 'players'])
+                .hasOnly(['round', 'roundAdvance', 'players', 'drawDeclarations'])
               && request.resource.data.state.get('roundAdvance', null) == null
               && request.resource.data.state.players.diff(resource.data.state.players).affectedKeys()
                 .hasOnly([
