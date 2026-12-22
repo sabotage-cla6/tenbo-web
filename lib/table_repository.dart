@@ -1300,7 +1300,6 @@ class FirestoreTableStore implements TableStore {
           dealerUid: seats['east'] as String,
         );
         if (!result.requiresPayment) {
-          state.remove('drawDeclarations');
           state['roundAdvance'] = {'dealerContinues': result.dealerContinues, 'reason': 'draw'};
         } else {
           state['drawSettlement'] = {
