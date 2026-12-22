@@ -509,6 +509,8 @@ void main() {
         },
         state: const {},
       );
+      when(repository.watchGame('table-123', 'game-456'))
+          .thenAnswer((_) => Stream.value(gameInfo));
       when(repository.watchSeats('table-123', gameId: 'game-456')).thenAnswer(
         (_) => Stream.value(gameInfo.windSeats),
       );
