@@ -763,8 +763,11 @@ service cloud.firestore {
                   resource.data.seats.get('west', null),
                   resource.data.seats.get('north', null)
                 ])
-              && request.resource.data.state.drawSettlement.get('pendingPayers', []).size()
-                < resource.data.state.drawSettlement.pendingPayers.size()
+              && (
+                request.resource.data.state.get('drawSettlement', null) == null
+                || request.resource.data.state.drawSettlement.get('pendingPayers', []).size()
+                  < resource.data.state.drawSettlement.pendingPayers.size()
+              )
             )
             || (
               // 次局へ進行（支払完了後、着席中のメンバーが実行可能）。
