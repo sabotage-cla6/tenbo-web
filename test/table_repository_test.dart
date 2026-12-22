@@ -139,7 +139,7 @@ class MockTableStore extends Mock implements TableStore {
         Invocation.method(
           #createScoreRequest,
           [tableId, winnerUid, payments, isTsumo, kyotakuAmount],
-          {#gameId: gameId},
+          gameId == null ? {} : {#gameId: gameId},
         ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
@@ -154,7 +154,7 @@ class MockTableStore extends Mock implements TableStore {
         Invocation.method(
           #cancelScoreRequest,
           [tableId, winnerUid],
-          {#gameId: gameId},
+          gameId == null ? {} : {#gameId: gameId},
         ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
@@ -169,7 +169,7 @@ class MockTableStore extends Mock implements TableStore {
         Invocation.method(
           #confirmScorePayment,
           [tableId, payerUid],
-          {#gameId: gameId},
+          gameId == null ? {} : {#gameId: gameId},
         ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
@@ -227,7 +227,7 @@ class MockTableStore extends Mock implements TableStore {
         Invocation.method(
           #randomizeSeats,
           [tableId, playerCount, uid],
-          {#gameId: gameId},
+          gameId == null ? {} : {#gameId: gameId},
         ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
@@ -243,7 +243,7 @@ class MockTableStore extends Mock implements TableStore {
         Invocation.method(
           #chooseDealer,
           [tableId, playerCount, uid],
-          {#gameId: gameId},
+          gameId == null ? {} : {#gameId: gameId},
         ),
         returnValue: Future<void>.value(),
       ) as Future<void>;
