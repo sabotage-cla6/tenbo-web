@@ -99,16 +99,16 @@ class MockTableStore extends Mock implements TableStore {
       ) as Stream<List<TableMember>>;
 
   @override
-  Stream<Map<String, String?>> watchSeats(String? tableId) =>
+  Stream<Map<String, String?>> watchSeats(String? tableId, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#watchSeats, [tableId]),
+        Invocation.method(#watchSeats, [tableId], {#gameId: gameId}),
         returnValue: const Stream<Map<String, String?>>.empty(),
       ) as Stream<Map<String, String?>>;
 
   @override
-  Stream<String> watchStatus(String? tableId) =>
+  Stream<String> watchStatus(String? tableId, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#watchStatus, [tableId]),
+        Invocation.method(#watchStatus, [tableId], {#gameId: gameId}),
         returnValue: const Stream<String>.empty(),
       ) as Stream<String>;
 
