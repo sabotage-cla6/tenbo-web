@@ -401,7 +401,9 @@ class TableLobbyPage extends StatelessWidget {
                               const SizedBox(height: 8),
                               StreamBuilder<Map<String, String?>>(
                                 stream: seatsStream ??
-                                    _repository.watchSeats(tableId, gameId: gameId),
+                                    gameId == null
+                                        ? _repository.watchSeats(tableId)
+                                        : _repository.watchSeats(tableId, gameId: gameId),
                                 initialData: const {'東': null, '南': null, '西': null, '北': null},
                                 builder: (context, seatSnapshot) {
                                   final seats = seatSnapshot.data ?? const <String, String?>{};
@@ -465,7 +467,9 @@ class TableLobbyPage extends StatelessWidget {
                                           ];
                                           return StreamBuilder<String>(
                                             stream: statusStream ??
-                                                _repository.watchStatus(tableId, gameId: gameId),
+                                                gameId == null
+                                                    ? _repository.watchStatus(tableId)
+                                                    : _repository.watchStatus(tableId, gameId: gameId),
                                             initialData: 'waiting',
                                             builder: (context, statusSnapshot) {
                                               final isWaiting =
