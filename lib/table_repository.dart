@@ -356,6 +356,7 @@ abstract interface class TableStore {
     required String ownerName,
   });
   Future<TableInfo?> findWaitingTableById(String tableId);
+  Future<String?> findWaitingGameId(String tableId);
   Future<TableInfo?> findPlayingTableForUser(String uid);
   Future<void> joinWaitingTable(
     String tableId, {
@@ -444,24 +445,21 @@ class FirestoreTableStore implements TableStore {
     if (!document.exists) return null;
     final data = document.data();
     if (data == null || data['status'] != 'waiting') return null;
+    return TableInfo.fromDocument(document.id, data);
+  }
 
-    // 卓に紐づく最新の待機中ゲームを特定する。ゲームIDは卓ドキュメントに
-    // 埋め込まず、ゲームコレクションから取得する。
-    final games = await document.reference
+  @override
+  Future<String?> findWaitingGameId(String tableId) async {
+    final games = await _firestore
+        .collection('tables')
+        .doc(tableId)
         .collection('games')
         .orderBy('createdAt', descending: true)
         .get();
-    String? waitingGameId;
     for (final game in games.docs) {
-      if (game.data()['status'] == 'waiting') {
-        waitingGameId = game.id;
-        break;
-      }
+      if (game.data()['status'] == 'waiting') return game.id;
     }
-    return TableInfo.fromDocument(document.id, {
-      ...data,
-      if (waitingGameId != null) 'currentGameId': waitingGameId,
-    });
+    return null;
   }
 
   @override
@@ -1841,6 +1839,13 @@ class TableRepository {
       throw ArgumentError.value(tableId, 'tableId', '卓IDを入力してください。');
     }
     return _store.findWaitingTableById(normalizedTableId);
+  }
+
+  Future<String?> findWaitingGameId(String tableId) {
+    if (_auth.currentUser == null) {
+      throw StateError('ゲームを検索するにはログインが必要です。');
+    }
+    return _store.findWaitingGameId(tableId);
   }
 
   Future<TableInfo?> findPlayingTableForCurrentUser() async {
