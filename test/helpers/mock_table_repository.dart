@@ -27,6 +27,30 @@ class MockTableRepository extends Mock implements TableRepository {
   ) as Future<TableInfo?>;
 
   @override
+  Future<String> createGame(String? tableId) => super.noSuchMethod(
+    Invocation.method(#createGame, [tableId]),
+    returnValue: Future<String>.value('game-123'),
+  ) as Future<String>;
+
+  @override
+  Future<String?> findWaitingGameId(String? tableId) => super.noSuchMethod(
+    Invocation.method(#findWaitingGameId, [tableId]),
+    returnValue: Future<String?>.value(null),
+  ) as Future<String?>;
+
+  @override
+  Stream<List<GameInfo>> watchGames(String? tableId) => super.noSuchMethod(
+    Invocation.method(#watchGames, [tableId]),
+    returnValue: const Stream<List<GameInfo>>.empty(),
+  ) as Stream<List<GameInfo>>;
+
+  @override
+  Stream<GameInfo?> watchGame(String? tableId, String? gameId) => super.noSuchMethod(
+    Invocation.method(#watchGame, [tableId, gameId]),
+    returnValue: const Stream<GameInfo?>.empty(),
+  ) as Stream<GameInfo?>;
+
+  @override
   Stream<List<TableMember>> watchMembers(String? tableId) => super.noSuchMethod(
     Invocation.method(#watchMembers, [tableId]),
     returnValue: const Stream<List<TableMember>>.empty(),
