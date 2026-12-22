@@ -122,7 +122,7 @@ class MockTableStore extends Mock implements TableStore {
   @override
   Stream<GameState> watchGameState(String? tableId, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#watchGameState, [tableId], {#gameId: gameId}),
+        Invocation.method(#watchGameState, [tableId], gameId == null ? {} : {#gameId: gameId}),
         returnValue: const Stream<GameState>.empty(),
       ) as Stream<GameState>;
 
@@ -177,21 +177,21 @@ class MockTableStore extends Mock implements TableStore {
   @override
   Future<void> advanceRound(String? tableId, String? uid, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#advanceRound, [tableId, uid], {#gameId: gameId}),
+        Invocation.method(#advanceRound, [tableId, uid], gameId == null ? {} : {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
   @override
   Future<void> settleGame(String? tableId, String? uid, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#settleGame, [tableId, uid], {#gameId: gameId}),
+        Invocation.method(#settleGame, [tableId, uid], gameId == null ? {} : {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
   @override
   Future<void> toggleRiichi(String? tableId, String? uid, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#toggleRiichi, [tableId, uid], {#gameId: gameId}),
+        Invocation.method(#toggleRiichi, [tableId, uid], gameId == null ? {} : {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
@@ -212,7 +212,7 @@ class MockTableStore extends Mock implements TableStore {
   @override
   Future<void> startGame(String? tableId, String? uid, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#startGame, [tableId, uid], {#gameId: gameId}),
+        Invocation.method(#startGame, [tableId, uid], gameId == null ? {} : {#gameId: gameId}),
         returnValue: Future<void>.value(),
       ) as Future<void>;
 
