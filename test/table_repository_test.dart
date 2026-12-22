@@ -24,6 +24,13 @@ class MockTableStore extends Mock implements TableStore {
       ) as Future<String>;
 
   @override
+  Future<String?> findWaitingGameId(String? tableId) =>
+      super.noSuchMethod(
+        Invocation.method(#findWaitingGameId, [tableId]),
+        returnValue: Future<String?>.value(null),
+      ) as Future<String?>;
+
+  @override
   Future<TableInfo?> findWaitingTableById(String? tableId) =>
       super.noSuchMethod(
         Invocation.method(#findWaitingTableById, [tableId]),
