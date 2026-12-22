@@ -20,6 +20,7 @@ class InGamePage extends StatelessWidget {
     this.kyotaku = 0,
     this.startingPoints = 25000,
     this.tableId,
+    this.gameId,
     this.currentUserUid,
     this.gameStateStream,
     this.repository,
@@ -35,6 +36,7 @@ class InGamePage extends StatelessWidget {
   final int kyotaku;
   final int startingPoints;
   final String? tableId;
+  final String? gameId;
   final String? currentUserUid;
   final Stream<GameState>? gameStateStream;
   final TableRepository? repository;
@@ -49,7 +51,7 @@ class InGamePage extends StatelessWidget {
       if (onRiichi != null) {
         await onRiichi!();
       } else if (tableId != null) {
-        await _repository.toggleRiichi(tableId!);
+        await _repository.toggleRiichi(tableId!, gameId: gameId);
       } else {
         throw StateError('卓情報を取得できません。');
       }
@@ -68,7 +70,7 @@ class InGamePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stream = gameStateStream ?? (tableId == null ? null : _repository.watchGameState(tableId!));
+    final stream = gameStateStream ?? (tableId == null ? null : _repository.watchGameState(tableId!, gameId: gameId));
     if (stream == null) return _buildPage(context, null);
     return StreamBuilder<GameState>(
       stream: stream,
@@ -172,7 +174,7 @@ class InGamePage extends StatelessWidget {
   Future<void> _advanceRound(BuildContext context) async {
     try {
       if (tableId == null) throw StateError('卓情報を取得できません。');
-      await _repository.advanceRound(tableId!);
+      await _repository.advanceRound(tableId!, gameId: gameId);
     } catch (error) {
       if (!context.mounted) return;
       final message = error is StateError ? error.message.toString() : '次局への進行に失敗しました。';
@@ -183,7 +185,7 @@ class InGamePage extends StatelessWidget {
   Future<void> _settleGame(BuildContext context) async {
     try {
       if (tableId == null) throw StateError('卓情報を取得できません。');
-      await _repository.settleGame(tableId!);
+      await _repository.settleGame(tableId!, gameId: gameId);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('精算結果を記録しました。')),
@@ -198,7 +200,7 @@ class InGamePage extends StatelessWidget {
   Future<void> _confirmPayment(BuildContext context) async {
     try {
       if (tableId == null) throw StateError('卓情報を取得できません。');
-      await _repository.confirmScorePayment(tableId!);
+      await _repository.confirmScorePayment(tableId!, gameId: gameId);
     } catch (error) {
       if (!context.mounted) return;
       final message = error is StateError ? error.message.toString() : '点数支払の確定に失敗しました。';
@@ -210,6 +212,7 @@ class InGamePage extends StatelessWidget {
     if (gameState?.isCompleted == true && tableId != null) {
       return TableLobbyPage(
         tableId: tableId!,
+        gameId: gameId,
         tableName: tableName,
         playerCount: players.length,
         settings: {'startingPoints': startingPoints},
@@ -361,7 +364,7 @@ class InGamePage extends StatelessWidget {
                       key: actionDockKey,
                       onCancelScoreRequest: tableId == null
                           ? null
-                          : () => _repository.cancelScoreRequest(tableId!),
+                          : () => _repository.cancelScoreRequest(tableId!, gameId: gameId),
                       onAction: (action) {
                         if (action == '精算') {
                           _settleGame(context);
@@ -404,6 +407,7 @@ class InGamePage extends StatelessWidget {
                                 };
                                 await _repository.createScoreRequest(
                                   tableId!,
+                                  gameId: gameId,
                                   winnerUid: selfPlayer.uid!,
                                   payments: payments,
                                   isTsumo: isTsumo,
