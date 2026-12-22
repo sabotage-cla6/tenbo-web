@@ -1437,11 +1437,23 @@ class FirestoreTableStore implements TableStore {
           'nextRound=${next['state']['round']} '
           'clearedDrawDeclarations=${rawGame['drawDeclarations'] != null}',
         );
-        transaction.update(targetRef, {
-          'seats': next['seats'],
+        final updates = <String, dynamic>{
           stateField: next['state'],
           'updatedAt': FieldValue.serverTimestamp(),
-        });
+        };
+        final advanceRaw = rawGame['roundAdvance'];
+        final dealerContinues =
+            advanceRaw is Map && advanceRaw['dealerContinues'] == true;
+        // 親継続時は座席が変わらないため、seats 自体を更新対象に含めない。
+        // Firestore Rules 側でも座席情報の不必要な書き換えを発生させない。
+        if (!dealerContinues) {
+          updates['seats'] = next['seats'];
+        }
+        debugPrint(
+          '[tenbo][advanceRound] writeFields=${updates.keys.toList()} '
+          'dealerContinues=$dealerContinues',
+        );
+        transaction.update(targetRef, updates);
       });
       debugPrint('[tenbo][advanceRound] success path=${targetRef.path}');
     } catch (error, stackTrace) {
