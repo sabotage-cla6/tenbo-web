@@ -10,6 +10,60 @@ service cloud.firestore {
         || exists(/databases/$(database)/documents/tables/$(tableId)/members/$(userId));
     }
 
+    function isGamePlayer(seats, uid) {
+      return seats.get('east', null) == uid
+        || seats.get('south', null) == uid
+        || seats.get('west', null) == uid
+        || seats.get('north', null) == uid;
+    }
+
+    function uniqueSeats(seats) {
+      return (seats.get('east', null) == null
+          || seats.get('south', null) == null
+          || seats.get('east', null) != seats.get('south', null))
+        && (seats.get('east', null) == null
+          || seats.get('west', null) == null
+          || seats.get('east', null) != seats.get('west', null))
+        && (seats.get('east', null) == null
+          || seats.get('north', null) == null
+          || seats.get('east', null) != seats.get('north', null))
+        && (seats.get('south', null) == null
+          || seats.get('west', null) == null
+          || seats.get('south', null) != seats.get('west', null))
+        && (seats.get('south', null) == null
+          || seats.get('north', null) == null
+          || seats.get('south', null) != seats.get('north', null))
+        && (seats.get('west', null) == null
+          || seats.get('north', null) == null
+          || seats.get('west', null) != seats.get('north', null));
+    }
+
+    function allSeatsFilled(seats, playerCount) {
+      return uniqueSeats(seats)
+        && seats.get('east', null) != null
+        && seats.get('south', null) != null
+        && seats.get('west', null) != null
+        && (
+          (playerCount == 3 && seats.get('north', null) == null)
+          || (playerCount != 3 && seats.get('north', null) != null)
+        );
+    }
+
+    function canUpdateOwnSeat(oldSeats, newSeats, key, uid) {
+      return newSeats.get(key, null) == oldSeats.get(key, null)
+        || (
+          (oldSeats.get(key, null) == null || oldSeats.get(key, null) == uid)
+          && (newSeats.get(key, null) == null || newSeats.get(key, null) == uid)
+        );
+    }
+
+    function activeGameAllowsJoin(tableId, memberData, targetGameId) {
+      return memberData.get('activeGameId', null) == null
+        || memberData.activeGameId == targetGameId
+        || !exists(/databases/$(database)/documents/tables/$(tableId)/games/$(memberData.activeGameId))
+        || get(/databases/$(database)/documents/tables/$(tableId)/games/$(memberData.activeGameId)).data.status == 'completed';
+    }
+
     // ログイン後に自分の参加卓を検索するための collection group query。
     // uid 条件で本人のメンバードキュメントだけを取得できるようにする。
     match /{path=**}/members/{userId} {
@@ -426,13 +480,37 @@ service cloud.firestore {
             )
           );
 
-        // 参加情報の変更・削除は別機能として扱う。
-        allow update, delete: if false;
+        // 自分自身の activeGameId だけ、待機中ゲームの参加・退出と同じトランザクションで更新できる。
+        allow update: if signedIn()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['activeGameId', 'updatedAt'])
+          && (
+            (
+              request.resource.data.get('activeGameId', null) == null
+              && resource.data.get('activeGameId', null) is string
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)/games/$(resource.data.activeGameId)).data.status == 'waiting'
+              && !isGamePlayer(
+                getAfter(/databases/$(database)/documents/tables/$(tableId)/games/$(resource.data.activeGameId)).data.seats,
+                request.auth.uid
+              )
+            )
+            || (
+              request.resource.data.activeGameId is string
+              && activeGameAllowsJoin(tableId, resource.data, request.resource.data.activeGameId)
+              && getAfter(/databases/$(database)/documents/tables/$(tableId)/games/$(request.resource.data.activeGameId)).data.status == 'waiting'
+              && isGamePlayer(
+                getAfter(/databases/$(database)/documents/tables/$(tableId)/games/$(request.resource.data.activeGameId)).data.seats,
+                request.auth.uid
+              )
+            )
+          );
+
+        allow delete: if false;
       }
 
       // 新しいゲームは卓とは独立したドキュメントとして保存する。
-      // 1つの卓に複数ゲームを保持できる。参加・退出に伴う更新権限は
-      // その機能を実装する段階でゲーム単位に追加する。
+      // 1つの卓に複数ゲームを保持でき、ルール・座席・進行状態・結果をゲーム単位で管理する。
       match /games/{gameId} {
         allow get, list: if signedIn()
           && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid));
@@ -454,7 +532,303 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time;
 
-        allow update, delete: if false;
+        allow update: if signedIn()
+          && exists(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid))
+          && (
+            (
+              // ゲーム待機中の参加・席移動・退出（本人の席のみ変更でき、他者の席は上書きできない）。
+              resource.data.status == 'waiting'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['seats', 'updatedAt'])
+              && request.resource.data.seats.keys().hasOnly(['east', 'south', 'west', 'north'])
+              && canUpdateOwnSeat(resource.data.seats, request.resource.data.seats, 'east', request.auth.uid)
+              && canUpdateOwnSeat(resource.data.seats, request.resource.data.seats, 'south', request.auth.uid)
+              && canUpdateOwnSeat(resource.data.seats, request.resource.data.seats, 'west', request.auth.uid)
+              && canUpdateOwnSeat(resource.data.seats, request.resource.data.seats, 'north', request.auth.uid)
+              && uniqueSeats(request.resource.data.seats)
+              && (resource.data.playerCount != 3
+                || request.resource.data.seats.get('north', null) == null)
+              && (
+                (
+                  isGamePlayer(request.resource.data.seats, request.auth.uid)
+                  && activeGameAllowsJoin(
+                    tableId,
+                    get(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid)).data,
+                    gameId
+                  )
+                  && getAfter(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid)).data.activeGameId == gameId
+                )
+                || (
+                  !isGamePlayer(request.resource.data.seats, request.auth.uid)
+                  && isGamePlayer(resource.data.seats, request.auth.uid)
+                  && getAfter(/databases/$(database)/documents/tables/$(tableId)/members/$(request.auth.uid)).data.get('activeGameId', null) == null
+                )
+              )
+            )
+            || (
+              // 起家・場決め / 起家決め（着席中のメンバーが、参加者集合を変えずに座順のみ入れ替える）。
+              resource.data.status == 'waiting'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['seats', 'updatedAt'])
+              && isGamePlayer(resource.data.seats, request.auth.uid)
+              && request.resource.data.seats.keys().hasOnly(['east', 'south', 'west', 'north'])
+              && uniqueSeats(request.resource.data.seats)
+              && request.resource.data.seats.values().toSet() == resource.data.seats.values().toSet()
+              && (resource.data.playerCount != 3
+                || request.resource.data.seats.get('north', null) == null)
+            )
+            || (
+              // 対局開始（全席が埋まった状態で、着席中のメンバーが開始する）。
+              resource.data.status == 'waiting'
+              && request.resource.data.status == 'playing'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'state', 'updatedAt'])
+              && isGamePlayer(resource.data.seats, request.auth.uid)
+              && allSeatsFilled(resource.data.seats, resource.data.playerCount)
+              && request.resource.data.state.round.wind == 'east'
+              && request.resource.data.state.round.number == 1
+              && request.resource.data.state.round.honba == 0
+              && request.resource.data.state.round.seq == 1
+              && request.resource.data.state.kyotakuSticks == 0
+            )
+            || (
+              // リーチ宣言・取消。
+              resource.data.status == 'playing'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['state', 'updatedAt'])
+              && isGamePlayer(resource.data.seats, request.auth.uid)
+              && request.resource.data.state.diff(resource.data.state).affectedKeys()
+                .hasOnly(['players', 'kyotakuSticks'])
+              && request.resource.data.state.players.diff(resource.data.state.players).affectedKeys()
+                .hasOnly([request.auth.uid])
+              && request.resource.data.state.players[request.auth.uid]
+                .diff(resource.data.state.players[request.auth.uid]).affectedKeys()
+                .hasOnly(['score', 'isRiichi'])
+              && (
+                (
+                  resource.data.state.players[request.auth.uid].isRiichi == false
+                  && request.resource.data.state.players[request.auth.uid].isRiichi == true
+                  && resource.data.state.players[request.auth.uid].score >= 1000
+                  && request.resource.data.state.players[request.auth.uid].score
+                    == resource.data.state.players[request.auth.uid].score - 1000
+                  && request.resource.data.state.kyotakuSticks
+                    == resource.data.state.kyotakuSticks + 1
+                )
+                || (
+                  resource.data.state.players[request.auth.uid].isRiichi == true
+                  && request.resource.data.state.players[request.auth.uid].isRiichi == false
+                  && request.resource.data.state.players[request.auth.uid].score
+                    == resource.data.state.players[request.auth.uid].score + 1000
+                  && request.resource.data.state.kyotakuSticks
+                    == (resource.data.state.kyotakuSticks > 0
+                      ? resource.data.state.kyotakuSticks - 1
+                      : 0)
+                )
+              )
+            )
+            || (
+              // 点数請求の登録（和了者本人）。
+              resource.data.status == 'playing'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['state', 'updatedAt'])
+              && isGamePlayer(resource.data.seats, request.auth.uid)
+              && resource.data.state.get('pendingSettlement', null) == null
+              && resource.data.state.get('roundAdvance', null) == null
+              && request.resource.data.state.diff(resource.data.state).affectedKeys()
+                .hasOnly(['pendingSettlement', 'roundAdvance'])
+              && request.resource.data.state.pendingSettlement.winnerUid == request.auth.uid
+              && request.resource.data.state.roundAdvance.winnerUid == request.auth.uid
+              && request.resource.data.state.roundAdvance.dealerContinues
+                == (resource.data.seats.get('east', null) == request.auth.uid)
+              && request.resource.data.state.pendingSettlement.isTsumo is bool
+              && request.resource.data.state.pendingSettlement.kyotakuAmount
+                == resource.data.state.kyotakuSticks * 1000
+              && request.resource.data.state.pendingSettlement.payments.size() > 0
+              && !request.resource.data.state.pendingSettlement.payments.keys()
+                .hasAny([request.auth.uid])
+              && request.resource.data.state.pendingSettlement.payments.keys().hasOnly([
+                resource.data.seats.get('east', null),
+                resource.data.seats.get('south', null),
+                resource.data.seats.get('west', null),
+                resource.data.seats.get('north', null)
+              ])
+            )
+            || (
+              // 点数請求の取消（和了者本人）。
+              resource.data.status == 'playing'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['state', 'updatedAt'])
+              && resource.data.state.pendingSettlement.winnerUid == request.auth.uid
+              && request.resource.data.state.diff(resource.data.state).affectedKeys()
+                .hasOnly(['pendingSettlement', 'roundAdvance'])
+              && request.resource.data.state.get('pendingSettlement', null) == null
+              && request.resource.data.state.get('roundAdvance', null) == null
+            )
+            || (
+              // 点数支払の確定（支払者本人）。
+              resource.data.status == 'playing'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['state', 'updatedAt'])
+              && isGamePlayer(resource.data.seats, request.auth.uid)
+              && resource.data.state.pendingSettlement.payments.keys().hasAny([request.auth.uid])
+              && request.resource.data.state.diff(resource.data.state).affectedKeys()
+                .hasOnly(['players', 'pendingSettlement', 'kyotakuSticks'])
+              && request.resource.data.state.players.diff(resource.data.state.players).affectedKeys()
+                .hasOnly([
+                  request.auth.uid,
+                  resource.data.state.pendingSettlement.winnerUid
+                ])
+              && request.resource.data.state.players[request.auth.uid]
+                .diff(resource.data.state.players[request.auth.uid]).affectedKeys()
+                .hasOnly(['score'])
+              && request.resource.data.state.players[resource.data.state.pendingSettlement.winnerUid]
+                .diff(resource.data.state.players[resource.data.state.pendingSettlement.winnerUid])
+                .affectedKeys().hasOnly(['score'])
+              && request.resource.data.state.players[request.auth.uid].score
+                == resource.data.state.players[request.auth.uid].score
+                  - resource.data.state.pendingSettlement.payments[request.auth.uid]
+              && request.resource.data.state.players[resource.data.state.pendingSettlement.winnerUid].score
+                == resource.data.state.players[resource.data.state.pendingSettlement.winnerUid].score
+                  + resource.data.state.pendingSettlement.payments[request.auth.uid]
+                  + (
+                    (!resource.data.state.pendingSettlement.isTsumo
+                      || resource.data.state.pendingSettlement.payments.size() == 1)
+                      ? resource.data.state.pendingSettlement.get('kyotakuAmount', 0)
+                      : 0
+                  )
+              && (
+                (!resource.data.state.pendingSettlement.isTsumo
+                  || resource.data.state.pendingSettlement.payments.size() == 1)
+                  ? request.resource.data.state.kyotakuSticks == 0
+                  : request.resource.data.state.kyotakuSticks == resource.data.state.kyotakuSticks
+              )
+              && (
+                (
+                  resource.data.state.pendingSettlement.isTsumo == true
+                  && (
+                    request.resource.data.state.get('pendingSettlement', null) == null
+                    || (
+                      request.resource.data.state.pendingSettlement.winnerUid
+                        == resource.data.state.pendingSettlement.winnerUid
+                      && request.resource.data.state.pendingSettlement.isTsumo == true
+                      && request.resource.data.state.pendingSettlement.payments
+                        .diff(resource.data.state.pendingSettlement.payments).affectedKeys()
+                        .hasOnly([request.auth.uid])
+                      && !request.resource.data.state.pendingSettlement.payments.keys()
+                        .hasAny([request.auth.uid])
+                    )
+                  )
+                )
+                || (
+                  resource.data.state.pendingSettlement.isTsumo == false
+                  && request.resource.data.state.get('pendingSettlement', null) == null
+                )
+              )
+            )
+            || (
+              // 次局へ進行（支払完了後、着席中のメンバーが実行可能）。
+              resource.data.status == 'playing'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['seats', 'state', 'updatedAt'])
+              && isGamePlayer(resource.data.seats, request.auth.uid)
+              && resource.data.state.get('pendingSettlement', null) == null
+              && resource.data.state.roundAdvance is map
+              && request.resource.data.state.diff(resource.data.state).affectedKeys()
+                .hasOnly(['round', 'roundAdvance', 'players'])
+              && request.resource.data.state.get('roundAdvance', null) == null
+              && request.resource.data.state.players.diff(resource.data.state.players).affectedKeys()
+                .hasOnly([
+                  resource.data.seats.get('east', null),
+                  resource.data.seats.get('south', null),
+                  resource.data.seats.get('west', null),
+                  resource.data.seats.get('north', null)
+                ])
+              && request.resource.data.state.players[resource.data.seats.east].isRiichi == false
+              && request.resource.data.state.players[resource.data.seats.east]
+                .diff(resource.data.state.players[resource.data.seats.east]).affectedKeys()
+                .hasOnly(['isRiichi'])
+              && request.resource.data.state.players[resource.data.seats.south].isRiichi == false
+              && request.resource.data.state.players[resource.data.seats.south]
+                .diff(resource.data.state.players[resource.data.seats.south]).affectedKeys()
+                .hasOnly(['isRiichi'])
+              && request.resource.data.state.players[resource.data.seats.west].isRiichi == false
+              && request.resource.data.state.players[resource.data.seats.west]
+                .diff(resource.data.state.players[resource.data.seats.west]).affectedKeys()
+                .hasOnly(['isRiichi'])
+              && (
+                resource.data.playerCount == 3
+                || (
+                  request.resource.data.state.players[resource.data.seats.north].isRiichi == false
+                  && request.resource.data.state.players[resource.data.seats.north]
+                    .diff(resource.data.state.players[resource.data.seats.north]).affectedKeys()
+                    .hasOnly(['isRiichi'])
+                )
+              )
+              && (
+                (
+                  resource.data.state.roundAdvance.dealerContinues == true
+                  && request.resource.data.seats == resource.data.seats
+                  && request.resource.data.state.round.wind == resource.data.state.round.wind
+                  && request.resource.data.state.round.number == resource.data.state.round.number
+                  && request.resource.data.state.round.honba == resource.data.state.round.honba + 1
+                  && request.resource.data.state.round.seq == resource.data.state.round.seq
+                )
+                || (
+                  resource.data.state.roundAdvance.dealerContinues == false
+                  && request.resource.data.seats.east == resource.data.seats.south
+                  && request.resource.data.seats.south == resource.data.seats.west
+                  && request.resource.data.seats.west == (
+                    resource.data.playerCount == 3
+                      ? resource.data.seats.east
+                      : resource.data.seats.north
+                  )
+                  && request.resource.data.seats.north == (
+                    resource.data.playerCount == 3 ? null : resource.data.seats.east
+                  )
+                  && request.resource.data.state.round.honba == 0
+                  && request.resource.data.state.round.seq == resource.data.state.round.seq
+                  && (
+                    (
+                      resource.data.state.round.number < (resource.data.playerCount == 3 ? 3 : 4)
+                      && request.resource.data.state.round.wind == resource.data.state.round.wind
+                      && request.resource.data.state.round.number == resource.data.state.round.number + 1
+                    )
+                    || (
+                      resource.data.state.round.number == (resource.data.playerCount == 3 ? 3 : 4)
+                      && request.resource.data.state.round.number == 1
+                      && request.resource.data.state.round.wind == (
+                        resource.data.state.round.wind == 'east' ? 'south' :
+                        resource.data.state.round.wind == 'south' ? 'west' :
+                        resource.data.state.round.wind == 'west' ? 'north' : 'east'
+                      )
+                    )
+                  )
+                )
+              )
+            )
+            || (
+              // 精算（支払完了後、結果をゲームドキュメント内に保存して completed にする）。
+              resource.data.status == 'playing'
+              && request.resource.data.status == 'completed'
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'result', 'updatedAt'])
+              && isGamePlayer(resource.data.seats, request.auth.uid)
+              && resource.data.state.get('pendingSettlement', null) == null
+              && resource.data.state.roundAdvance is map
+              && resource.data.state.roundAdvance.dealerContinues is bool
+              && request.resource.data.result.tableId == tableId
+              && request.resource.data.result.settledBy == request.auth.uid
+              && request.resource.data.result.players.keys().size() == resource.data.playerCount
+              && request.resource.data.result.players.keys().hasOnly([
+                resource.data.seats.get('east', null),
+                resource.data.seats.get('south', null),
+                resource.data.seats.get('west', null),
+                resource.data.seats.get('north', null)
+              ])
+            )
+          );
+
+        allow delete: if false;
       }
 
       // 対局結果は卓配下に対局単位で保存し、参加者だけが閲覧できる。

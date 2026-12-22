@@ -79,6 +79,20 @@ class GameInfo {
     );
   }
 
+  /// 指定したユーザーが現在のゲームに着席しているか返す。
+  bool isSeated(String uid) => seats.values.contains(uid);
+
+  /// 現在着席している人数を返す。
+  int get seatedCount => seats.values.whereType<String>().length;
+
+  /// UI表示用の風（東・南・西・北）キーへ変換した座席マップを返す。
+  Map<String, String?> get windSeats => {
+        '東': seats['east'],
+        '南': seats['south'],
+        '西': seats['west'],
+        '北': seats['north'],
+      };
+
   /// 既存の GameState.fromMap に渡せる形式へ変換する。
   ///
   /// ゲームドキュメントでは対局状態と座席・進行状態を別フィールドで

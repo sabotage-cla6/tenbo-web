@@ -1,0 +1,77 @@
+00:00 +0: loading /workspace/tenbo-web/test/auth_gate_test.dart
+00:00 +0: /workspace/tenbo-web/test/settlement_calculator_test.dart: SettlementCalculator 素点・オカ・ウマから四人麻雀の最終ポイントを計算する
+00:00 +1: /workspace/tenbo-web/test/auth_gate_test.dart: 対局中の卓がなければホーム画面を表示する
+00:00 +2: /workspace/tenbo-web/test/auth_gate_test.dart: 対局中の卓がなければホーム画面を表示する
+00:00 +3: /workspace/tenbo-web/test/auth_gate_test.dart: 対局中の卓がなければホーム画面を表示する
+00:00 +4: /workspace/tenbo-web/test/auth_gate_test.dart: 対局中の卓がなければホーム画面を表示する
+00:00 +5: /workspace/tenbo-web/test/auth_gate_test.dart: 対局中の卓がなければホーム画面を表示する
+00:00 +6: /workspace/tenbo-web/test/table_lobby_page_test.dart: TableLobbyPage 卓情報・ルール・オーナーを表示し、空席を待機表示にする
+00:00 +7: /workspace/tenbo-web/test/table_lobby_page_test.dart: TableLobbyPage 卓情報・ルール・オーナーを表示し、空席を待機表示にする
+00:00 +8: /workspace/tenbo-web/test/table_lobby_page_test.dart: TableLobbyPage 卓情報・ルール・オーナーを表示し、空席を待機表示にする
+00:00 +9: /workspace/tenbo-web/test/table_lobby_page_test.dart: TableLobbyPage 卓情報・ルール・オーナーを表示し、空席を待機表示にする
+00:00 +10: /workspace/tenbo-web/test/table_lobby_page_test.dart: TableLobbyPage 卓情報・ルール・オーナーを表示し、空席を待機表示にする
+00:00 +11: /workspace/tenbo-web/test/table_lobby_page_test.dart: TableLobbyPage 卓情報・ルール・オーナーを表示し、空席を待機表示にする
+00:00 +12: /workspace/tenbo-web/test/table_lobby_page_test.dart: TableLobbyPage 卓情報・ルール・オーナーを表示し、空席を待機表示にする
+00:01 +13: /workspace/tenbo-web/test/auth_gate_test.dart: 参加中の対局があれば対局画面へ自動復帰する
+00:01 +14: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +15: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +16: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +17: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +18: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +19: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +20: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +21: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +22: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +23: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +24: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +25: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +26: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +27: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +28: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +29: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +30: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +31: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +32: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +33: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +34: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +35: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +36: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +37: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +38: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:01 +39: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:02 +40: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:02 +41: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:02 +42: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:02 +43: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:02 +44: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:02 +45: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:02 +46: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:02 +47: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:02 +48: /workspace/tenbo-web/test/join_table_page_test.dart: JoinTablePage 卓IDが空なら検索せず入力を促す
+00:02 +49: /workspace/tenbo-web/test/table_lobby_page_test.dart: TableLobbyPage Firestoreの卓状態が対局中になると画面遷移する
+00:02 +50: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage 卓名・局情報・4人の点数と状態を表示する
+00:02 +51: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage 卓名・局情報・4人の点数と状態を表示する
+00:02 +52: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage 卓名・局情報・4人の点数と状態を表示する
+00:03 +53: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage 卓名・局情報・4人の点数と状態を表示する
+00:03 +54: /workspace/tenbo-web/test/widget_test.dart: 未設定時はログイン画面を表示する
+00:03 +55: /workspace/tenbo-web/test/widget_test.dart: 未設定時はログイン画面を表示する
+00:03 +56: /workspace/tenbo-web/test/widget_test.dart: 未設定時はログイン画面を表示する
+00:03 +57: /workspace/tenbo-web/test/widget_test.dart: 未設定時はログイン画面を表示する
+00:03 +58: /workspace/tenbo-web/test/widget_test.dart: 未設定時はログイン画面を表示する
+00:03 +59: /workspace/tenbo-web/test/widget_test.dart: 未設定時はログイン画面を表示する
+00:03 +60: /workspace/tenbo-web/test/score_request_page_test.dart: 点数入力画面に和了方式と点数選択肢を表示する
+00:03 +61: /workspace/tenbo-web/test/score_request_page_test.dart: 点数入力画面に和了方式と点数選択肢を表示する
+00:03 +62: /workspace/tenbo-web/test/table_lobby_page_test.dart: TableLobbyPage 自分が対局者でない場合は起家決めボタンを無効にする
+00:03 +63: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage 三人麻雀でも自分の座席が一番手前に表示される
+00:03 +64: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage 三人麻雀でも自分の座席が一番手前に表示される
+00:03 +65: /workspace/tenbo-web/test/score_request_page_test.dart: ツモを選択するとツモの支払額候補を表示する
+00:03 +66: /workspace/tenbo-web/test/score_request_page_test.dart: ツモを選択するとツモの支払額候補を表示する
+00:03 +67: /workspace/tenbo-web/test/table_lobby_page_test.dart: TableLobbyPage 退出ボタンで前の画面に戻る
+00:03 +68: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage 確認ダイアログなしでリーチし、もう一度押すと解除を依頼する
+00:04 +69: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage 確認ダイアログなしでリーチし、もう一度押すと解除を依頼する
+00:04 +70: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage Repositoryから取得した対局状態を表示する
+00:04 +71: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage リーチ操作を注入されたRepositoryへ依頼する
+00:04 +72: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage プレイヤータイルの和了から点数入力モーダルを開き、キャンセルで戻る
+00:04 +73: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage 支払完了後に次局へを押すとRepositoryへ進行を依頼する
+00:04 +74: /workspace/tenbo-web/test/in_game_page_test.dart: InGamePage 自分のプレイヤータイルに操作ボタンを表示する
+00:04 +75: All tests passed!

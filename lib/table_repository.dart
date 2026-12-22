@@ -298,11 +298,15 @@ class TableMember {
     required this.uid,
     required this.displayName,
     required this.isOwner,
+    this.activeGameId,
   });
 
   final String uid;
   final String displayName;
   final bool isOwner;
+
+  /// 現在この卓内で参加（着席）しているゲームID。
+  final String? activeGameId;
 
   factory TableMember.fromDocument(
     String uid,
@@ -312,6 +316,7 @@ class TableMember {
       uid: uid,
       displayName: data['displayName'] as String? ?? 'ユーザー',
       isOwner: data['isOwner'] == true,
+      activeGameId: data['activeGameId'] as String?,
     );
   }
 }
@@ -335,22 +340,32 @@ abstract interface class TableStore {
   });
   Future<String> createGame(String tableId, String uid);
   Stream<List<GameInfo>> watchGames(String tableId);
+  Stream<GameInfo?> watchGame(String tableId, String gameId);
+  Future<void> joinGame(String tableId, String gameId, String wind, String uid);
+  Future<void> leaveGame(String tableId, String gameId, String uid);
   Stream<List<TableMember>> watchMembers(String tableId);
   Stream<Map<String, String?>> watchSeats(String tableId);
   Stream<String> watchStatus(String tableId);
-  Stream<GameState> watchGameState(String tableId);
-  Future<void> toggleRiichi(String tableId, String uid);
-  Future<void> createScoreRequest(String tableId, String winnerUid, Map<String, int> payments, bool isTsumo, int kyotakuAmount);
-  Future<void> cancelScoreRequest(String tableId, String winnerUid);
-  Future<void> confirmScorePayment(String tableId, String payerUid);
-  Future<void> advanceRound(String tableId, String uid);
-  Future<void> settleGame(String tableId, String uid);
+  Stream<GameState> watchGameState(String tableId, {String? gameId});
+  Future<void> toggleRiichi(String tableId, String uid, {String? gameId});
+  Future<void> createScoreRequest(
+    String tableId,
+    String winnerUid,
+    Map<String, int> payments,
+    bool isTsumo,
+    int kyotakuAmount, {
+    String? gameId,
+  });
+  Future<void> cancelScoreRequest(String tableId, String winnerUid, {String? gameId});
+  Future<void> confirmScorePayment(String tableId, String payerUid, {String? gameId});
+  Future<void> advanceRound(String tableId, String uid, {String? gameId});
+  Future<void> settleGame(String tableId, String uid, {String? gameId});
   Stream<List<GameResultRecord>> watchGameResults(String tableId);
   Future<void> returnToLobby(String tableId, String uid);
-  Future<void> startGame(String tableId, String uid);
+  Future<void> startGame(String tableId, String uid, {String? gameId});
   Future<void> assignSeat(String tableId, String wind, String uid);
-  Future<void> randomizeSeats(String tableId, int playerCount, String uid);
-  Future<void> chooseDealer(String tableId, int playerCount, String uid);
+  Future<void> randomizeSeats(String tableId, int playerCount, String uid, {String? gameId});
+  Future<void> chooseDealer(String tableId, int playerCount, String uid, {String? gameId});
 }
 
 class FirebaseTableAuth implements TableAuth {
@@ -408,30 +423,71 @@ class FirestoreTableStore implements TableStore {
 
   @override
   Future<TableInfo?> findPlayingTableForUser(String uid) async {
-    // メンバー情報を横断検索し、自分が着席している対局中の卓を探す。
+    // メンバー情報を横断検索し、自分が着席している対局中・精算直後のゲーム（または旧形式の卓）を探す。
     final memberSnapshots = await _firestore
         .collectionGroup('members')
         .where('uid', isEqualTo: uid)
         .get();
 
+    TableInfo? fallbackCompleted;
     for (final member in memberSnapshots.docs) {
       final tableRef = member.reference.parent.parent;
       if (tableRef == null) continue;
 
       final tableSnapshot = await tableRef.get();
-      final data = tableSnapshot.data();
-      final seats = data?['seats'];
-      if (!tableSnapshot.exists ||
-          data == null ||
-          !['playing', 'completed'].contains(data['status']) ||
-          seats is! Map ||
-          !seats.values.contains(uid)) {
-        continue;
+      final tableData = tableSnapshot.data();
+      if (!tableSnapshot.exists || tableData == null) continue;
+
+      final activeGameId = member.data()['activeGameId'] as String?;
+      if (activeGameId != null && activeGameId.isNotEmpty) {
+        final activeGameSnapshot =
+            await tableRef.collection('games').doc(activeGameId).get();
+        final gameData = activeGameSnapshot.data();
+        final gameSeats = gameData?['seats'];
+        if (activeGameSnapshot.exists &&
+            gameData != null &&
+            ['playing', 'completed'].contains(gameData['status']) &&
+            gameSeats is Map &&
+            gameSeats.values.contains(uid)) {
+          final info = TableInfo.fromDocument(tableSnapshot.id, {
+            ...tableData,
+            'currentGameId': activeGameSnapshot.id,
+          });
+          if (gameData['status'] == 'playing') return info;
+          fallbackCompleted ??= info;
+          continue;
+        }
       }
 
-      return TableInfo.fromDocument(tableSnapshot.id, data);
+      // activeGameId が未設定のゲームドキュメントからも参加中の対局を検索する。
+      final gamesSnapshot = await tableRef
+          .collection('games')
+          .where('status', whereIn: ['playing', 'completed'])
+          .get();
+      for (final gameDoc in gamesSnapshot.docs) {
+        final gameData = gameDoc.data();
+        final gameSeats = gameData['seats'];
+        if (gameSeats is Map && gameSeats.values.contains(uid)) {
+          final info = TableInfo.fromDocument(tableSnapshot.id, {
+            ...tableData,
+            'currentGameId': gameDoc.id,
+          });
+          if (gameData['status'] == 'playing') return info;
+          fallbackCompleted ??= info;
+        }
+      }
+
+      // 旧形式（卓ドキュメント直下）の対局も後方互換として検索する。
+      final seats = tableData['seats'];
+      if (['playing', 'completed'].contains(tableData['status']) &&
+          seats is Map &&
+          seats.values.contains(uid)) {
+        final info = TableInfo.fromDocument(tableSnapshot.id, tableData);
+        if (tableData['status'] == 'playing') return info;
+        fallbackCompleted ??= info;
+      }
     }
-    return null;
+    return fallbackCompleted;
   }
 
   @override
@@ -522,6 +578,133 @@ class FirestoreTableStore implements TableStore {
   }
 
   @override
+  Stream<GameInfo?> watchGame(String tableId, String gameId) {
+    return _firestore
+        .collection('tables')
+        .doc(tableId)
+        .collection('games')
+        .doc(gameId)
+        .snapshots()
+        .map((snapshot) {
+          final data = snapshot.data();
+          if (!snapshot.exists || data == null) return null;
+          return GameInfo.fromDocument(snapshot.id, data);
+        });
+  }
+
+  static const _fieldByWind = {
+    '東': 'east',
+    '南': 'south',
+    '西': 'west',
+    '北': 'north',
+  };
+
+  Map<String, String?> _normalizeSeats(Object? rawSeats) => {
+        'east': rawSeats is Map ? rawSeats['east'] as String? : null,
+        'south': rawSeats is Map ? rawSeats['south'] as String? : null,
+        'west': rawSeats is Map ? rawSeats['west'] as String? : null,
+        'north': rawSeats is Map ? rawSeats['north'] as String? : null,
+      };
+
+  @override
+  Future<void> joinGame(
+    String tableId,
+    String gameId,
+    String wind,
+    String uid,
+  ) async {
+    final field = _fieldByWind[wind];
+    if (field == null) throw ArgumentError.value(wind, 'wind', '不正な座席です。');
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    final gameRef = tableRef.collection('games').doc(gameId);
+    final memberRef = tableRef.collection('members').doc(uid);
+
+    await _firestore.runTransaction((transaction) async {
+      final gameSnapshot = await transaction.get(gameRef);
+      final memberSnapshot = await transaction.get(memberRef);
+      final gameData = gameSnapshot.data();
+      if (!gameSnapshot.exists || gameData == null || gameData['status'] != 'waiting') {
+        throw StateError('参加できるゲームが見つかりません。');
+      }
+      if (!memberSnapshot.exists) {
+        throw StateError('卓の参加者だけがゲームに参加できます。');
+      }
+
+      final activeGameId = memberSnapshot.data()?['activeGameId'] as String?;
+      if (activeGameId != null && activeGameId.isNotEmpty && activeGameId != gameId) {
+        final otherGameRef = tableRef.collection('games').doc(activeGameId);
+        final otherGameSnapshot = await transaction.get(otherGameRef);
+        final otherStatus = otherGameSnapshot.data()?['status'] as String?;
+        if (otherGameSnapshot.exists && otherStatus != 'completed') {
+          throw StateError('他のゲームに参加中のため、このゲームに参加できません。');
+        }
+      }
+
+      final playerCount = (gameData['playerCount'] as num?)?.toInt() ?? 4;
+      if (playerCount == 3 && wind == '北') {
+        throw StateError('三人麻雀では北の席を使用できません。');
+      }
+
+      final seats = _normalizeSeats(gameData['seats']);
+      if (seats[field] != null && seats[field] != uid) {
+        throw StateError('この席は既に他のプレイヤーが座っています。');
+      }
+      if (seats[field] == uid && activeGameId == gameId) return;
+
+      for (final key in seats.keys) {
+        if (seats[key] == uid) seats[key] = null;
+      }
+      seats[field] = uid;
+      final now = FieldValue.serverTimestamp();
+      transaction.update(gameRef, {
+        'seats': seats,
+        'updatedAt': now,
+      });
+      transaction.update(memberRef, {
+        'activeGameId': gameId,
+        'updatedAt': now,
+      });
+    });
+  }
+
+  @override
+  Future<void> leaveGame(String tableId, String gameId, String uid) async {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    final gameRef = tableRef.collection('games').doc(gameId);
+    final memberRef = tableRef.collection('members').doc(uid);
+
+    await _firestore.runTransaction((transaction) async {
+      final gameSnapshot = await transaction.get(gameRef);
+      final memberSnapshot = await transaction.get(memberRef);
+      final gameData = gameSnapshot.data();
+      if (!gameSnapshot.exists || gameData == null || gameData['status'] != 'waiting') {
+        throw StateError('待機中のゲームからのみ退出できます。');
+      }
+      if (!memberSnapshot.exists) {
+        throw StateError('卓の参加者だけが退出できます。');
+      }
+
+      final seats = _normalizeSeats(gameData['seats']);
+      if (!seats.values.contains(uid)) return;
+
+      for (final key in seats.keys) {
+        if (seats[key] == uid) seats[key] = null;
+      }
+      final now = FieldValue.serverTimestamp();
+      transaction.update(gameRef, {
+        'seats': seats,
+        'updatedAt': now,
+      });
+      if (memberSnapshot.data()?['activeGameId'] == gameId) {
+        transaction.update(memberRef, {
+          'activeGameId': FieldValue.delete(),
+          'updatedAt': now,
+        });
+      }
+    });
+  }
+
+  @override
   Stream<Map<String, String?>> watchSeats(String tableId) {
     return _firestore.collection('tables').doc(tableId).snapshots().map((snapshot) {
       final rawSeats = snapshot.data()?['seats'];
@@ -543,7 +726,24 @@ class FirestoreTableStore implements TableStore {
   }
 
   @override
-  Stream<GameState> watchGameState(String tableId) {
+  Stream<GameState> watchGameState(String tableId, {String? gameId}) {
+    if (gameId != null) {
+      return _firestore
+          .collection('tables')
+          .doc(tableId)
+          .collection('games')
+          .doc(gameId)
+          .snapshots()
+          .map((snapshot) {
+        final data = snapshot.data();
+        if (!snapshot.exists || data == null) {
+          throw StateError('対局情報を取得できません。');
+        }
+        return GameState.fromMap(
+          GameInfo.fromDocument(snapshot.id, data).toGameStateMap(),
+        );
+      });
+    }
     return _firestore.collection('tables').doc(tableId).snapshots().map((snapshot) {
       final tableData = snapshot.data();
       final rawGame = tableData?['game'];
@@ -555,19 +755,55 @@ class FirestoreTableStore implements TableStore {
       });
     });
   }
+
   @override
   Stream<List<GameResultRecord>> watchGameResults(String tableId) {
     final tableRef = _firestore.collection('tables').doc(tableId);
     return tableRef.snapshots().asyncMap((tableSnapshot) async {
+      final recordsById = <String, GameResultRecord>{};
+
+      // 新形式: tables/{tableId}/games 配下で精算完了したゲーム結果を読み込む。
+      final completedGames = await tableRef
+          .collection('games')
+          .where('status', isEqualTo: 'completed')
+          .get();
+      for (final doc in completedGames.docs) {
+        final data = doc.data();
+        final rawResult = data['result'];
+        if (rawResult is Map) {
+          recordsById[doc.id] = GameResultRecord.fromDocument(
+            doc.id,
+            {
+              ...Map<String, dynamic>.from(rawResult),
+              'tableName': (rawResult['tableName'] as String?) ??
+                  (data['tableName'] as String? ?? ''),
+            },
+          );
+        }
+      }
+
+      // 旧形式: tables/{tableId}/Game サブコレクションの履歴も併せて読み込む。
       final history = await tableRef
           .collection('Game')
           .orderBy('completedAt', descending: true)
           .get();
-      final results = history.docs
-          .map((doc) => GameResultRecord.fromDocument(doc.id, doc.data()))
-          .toList();
+      for (final doc in history.docs) {
+        recordsById.putIfAbsent(
+          doc.id,
+          () => GameResultRecord.fromDocument(doc.id, doc.data()),
+        );
+      }
+
+      final results = recordsById.values.toList()
+        ..sort((a, b) {
+          if (a.completedAt == null && b.completedAt == null) return 0;
+          if (a.completedAt == null) return 1;
+          if (b.completedAt == null) return -1;
+          return b.completedAt!.compareTo(a.completedAt!);
+        });
+
       // 旧バージョンでは最新結果を卓ドキュメント直下に保存していたため、
-      // Gameサブコレクションへの移行前も表示できるようにする。
+      // 移行前も表示できるようにする。
       final legacyResult = tableSnapshot.data()?['result'];
       if (results.isEmpty && legacyResult is Map) {
         results.add(GameResultRecord.fromDocument(
@@ -582,231 +818,484 @@ class FirestoreTableStore implements TableStore {
     });
   }
 
+  Map<String, dynamic> _applyToggleRiichi(
+    Map<String, dynamic> game,
+    String uid,
+  ) {
+    final nextGame = Map<String, dynamic>.from(game);
+    final rawPlayers = nextGame['players'];
+    if (rawPlayers is! Map || rawPlayers[uid] is! Map) {
+      throw StateError('プレイヤー情報を取得できません。');
+    }
+    final players = Map<String, dynamic>.from(rawPlayers);
+    final player = Map<String, dynamic>.from(players[uid] as Map);
+    final score = (player['score'] as num?)?.toInt() ?? 0;
+    final kyotaku = (nextGame['kyotakuSticks'] as num?)?.toInt() ?? 0;
+
+    if (player['isRiichi'] == true) {
+      player['score'] = score + 1000;
+      player['isRiichi'] = false;
+      nextGame['kyotakuSticks'] = kyotaku > 0 ? kyotaku - 1 : 0;
+    } else {
+      if (score < 1000) throw StateError('リーチには1,000点以上必要です。');
+      player['score'] = score - 1000;
+      player['isRiichi'] = true;
+      nextGame['kyotakuSticks'] = kyotaku + 1;
+    }
+
+    players[uid] = player;
+    nextGame['players'] = players;
+    return nextGame;
+  }
+
+  Map<String, dynamic> _applyCreateScoreRequest(
+    Map<String, dynamic> game,
+    Map<dynamic, dynamic> seatsRaw,
+    String winnerUid,
+    Map<String, int> payments,
+    bool isTsumo,
+    int kyotakuAmount,
+  ) {
+    final nextGame = Map<String, dynamic>.from(game);
+    final playersRaw = nextGame['players'];
+    if (playersRaw is! Map || !playersRaw.containsKey(winnerUid)) {
+      throw StateError('和了者の情報を取得できません。');
+    }
+    if (!seatsRaw.values.contains(winnerUid)) {
+      throw StateError('和了者の座席情報を取得できません。');
+    }
+    if (nextGame['pendingSettlement'] is Map || nextGame['roundAdvance'] is Map) {
+      throw StateError('前の局の処理が完了していません。');
+    }
+    final normalizedPayments = <String, int>{};
+    for (final entry in payments.entries) {
+      if (entry.key == winnerUid ||
+          !playersRaw.containsKey(entry.key) ||
+          entry.value <= 0) {
+        continue;
+      }
+      normalizedPayments[entry.key] = entry.value;
+    }
+    if (normalizedPayments.isEmpty) throw StateError('支払対象のプレイヤーがいません。');
+    nextGame['pendingSettlement'] = {
+      'winnerUid': winnerUid,
+      'isTsumo': isTsumo,
+      'payments': normalizedPayments,
+      'kyotakuAmount': kyotakuAmount,
+    };
+    // 和了時点の親子関係を保持し、支払完了後の「次局へ」で利用する。
+    nextGame['roundAdvance'] = {
+      'winnerUid': winnerUid,
+      'dealerContinues': seatsRaw['east'] == winnerUid,
+    };
+    return nextGame;
+  }
+
+  Map<String, dynamic>? _applyCancelScoreRequest(
+    Map<String, dynamic> game,
+    String winnerUid,
+  ) {
+    final settlementRaw = game['pendingSettlement'];
+    if (settlementRaw == null) return null;
+    if (settlementRaw is! Map || settlementRaw['winnerUid'] != winnerUid) {
+      throw StateError('自分が登録した点数請求だけを取り消せます。');
+    }
+    final nextGame = Map<String, dynamic>.from(game);
+    nextGame.remove('pendingSettlement');
+    nextGame.remove('roundAdvance');
+    return nextGame;
+  }
+
+  Map<String, dynamic> _applyConfirmScorePayment(
+    Map<String, dynamic> game,
+    String payerUid,
+  ) {
+    final nextGame = Map<String, dynamic>.from(game);
+    final settlementRaw = nextGame['pendingSettlement'];
+    if (settlementRaw is! Map) throw StateError('確定待ちの点数請求はありません。');
+    final settlement = Map<String, dynamic>.from(settlementRaw);
+    final winnerUid = settlement['winnerUid'] as String?;
+    final isTsumo = settlement['isTsumo'] == true;
+    final paymentsRaw = settlement['payments'];
+    if (winnerUid == null ||
+        paymentsRaw is! Map ||
+        !paymentsRaw.containsKey(payerUid)) {
+      throw StateError('この支払は既に完了しているか、対象外です。');
+    }
+    final amount = (paymentsRaw[payerUid] as num).toInt();
+    final kyotakuAmount = (settlement['kyotakuAmount'] as num?)?.toInt() ?? 0;
+    final playersRaw = nextGame['players'];
+    if (playersRaw is! Map ||
+        playersRaw[payerUid] is! Map ||
+        playersRaw[winnerUid] is! Map) {
+      throw StateError('プレイヤー情報を取得できません。');
+    }
+    final players = Map<String, dynamic>.from(playersRaw);
+    final payer = Map<String, dynamic>.from(players[payerUid] as Map);
+    final winner = Map<String, dynamic>.from(players[winnerUid] as Map);
+    payer['score'] = ((payer['score'] as num?)?.toInt() ?? 0) - amount;
+    final isFinalPayment = !isTsumo || paymentsRaw.length == 1;
+    winner['score'] = ((winner['score'] as num?)?.toInt() ?? 0) +
+        amount +
+        (isFinalPayment ? kyotakuAmount : 0);
+    players[payerUid] = payer;
+    players[winnerUid] = winner;
+    nextGame['players'] = players;
+
+    if (isTsumo) {
+      final remaining = Map<String, dynamic>.from(paymentsRaw)..remove(payerUid);
+      if (remaining.isEmpty) {
+        nextGame.remove('pendingSettlement');
+        nextGame['kyotakuSticks'] = 0;
+      } else {
+        settlement['payments'] = remaining;
+        nextGame['pendingSettlement'] = settlement;
+      }
+    } else {
+      // ロンは最初に支払を確定した一人が全額を支払う。
+      nextGame.remove('pendingSettlement');
+      nextGame['kyotakuSticks'] = 0;
+    }
+    return nextGame;
+  }
+
+  Map<String, dynamic> _applyAdvanceRound(
+    Map<String, dynamic> game,
+    Map<dynamic, dynamic> rawSeats,
+    int playerCount,
+  ) {
+    final nextGame = Map<String, dynamic>.from(game);
+    if (nextGame['pendingSettlement'] is Map) {
+      throw StateError('点数の支払が完了してから次局へ進んでください。');
+    }
+    final advanceRaw = nextGame['roundAdvance'];
+    if (advanceRaw is! Map || advanceRaw['dealerContinues'] is! bool) {
+      throw StateError('次局へ進める和了結果がありません。');
+    }
+    final roundRaw = nextGame['round'];
+    if (roundRaw is! Map) throw StateError('局情報を取得できません。');
+    final next = RoundProgression.next(
+      currentRound: Map<String, dynamic>.from(roundRaw),
+      currentSeats: Map<String, dynamic>.from(rawSeats),
+      playerCount: playerCount,
+      dealerContinues: advanceRaw['dealerContinues'] as bool,
+    );
+    nextGame['round'] = next['round'];
+    nextGame.remove('roundAdvance');
+
+    // 次局へ進む際、前局のリーチ表示を全員分解除する。
+    // 供託点（kyotakuSticks）と持ち点（score）は次局へ引き継ぐ。
+    final rawPlayers = nextGame['players'];
+    if (rawPlayers is Map) {
+      final players = Map<String, dynamic>.from(rawPlayers);
+      for (final entry in players.entries) {
+        if (entry.value is Map) {
+          final player = Map<String, dynamic>.from(entry.value as Map);
+          player['isRiichi'] = false;
+          players[entry.key] = player;
+        }
+      }
+      nextGame['players'] = players;
+    }
+    return {'seats': next['seats'], 'state': nextGame};
+  }
+
+  Map<String, dynamic> _buildSettlementResult({
+    required String tableId,
+    required String tableName,
+    required String uid,
+    required int playerCount,
+    required Map<dynamic, dynamic> seats,
+    required Map<String, dynamic> game,
+    required Map<dynamic, dynamic> settingsRaw,
+    required Map<String, DocumentSnapshot<Map<String, dynamic>>> memberSnapshots,
+    required Object completedAt,
+  }) {
+    final rawPlayers = game['players'];
+    if (rawPlayers is! Map) {
+      throw StateError('精算に必要な対局情報を取得できません。');
+    }
+    final playerUids = seats.values.whereType<String>().toList();
+    if (playerUids.length != playerCount ||
+        playerUids.toSet().length != playerUids.length) {
+      throw StateError('対局者の座席情報が不正です。');
+    }
+    final settings = Map<String, dynamic>.from(settingsRaw);
+    final startingPoints = (settings['startingPoints'] as num?)?.toInt() ?? 25000;
+    final returnPoints = (settings['returnPoints'] as num?)?.toInt() ?? 30000;
+    final rounding = settings['rounding'] as String? ?? 'round';
+    final umaRaw = settings['uma'];
+    final uma = umaRaw is List
+        ? umaRaw.map((value) => (value as num).toDouble()).toList()
+        : <double>[];
+    final playerScores = <String, int>{};
+    for (final playerUid in playerUids) {
+      final player = rawPlayers[playerUid];
+      if (player is! Map || player['score'] is! num) {
+        throw StateError('プレイヤーの持ち点を取得できません。');
+      }
+      playerScores[playerUid] = (player['score'] as num).toInt();
+    }
+    final result = SettlementCalculator.calculate(
+      scores: playerScores,
+      startingPoints: startingPoints,
+      returnPoints: returnPoints,
+      uma: uma,
+      rounding: rounding,
+      dealerOrder: game['dealerOrder'] is List
+          ? (game['dealerOrder'] as List).whereType<String>().toList()
+          : playerUids,
+      allowNegativePoints: settings['allowNegativePoints'] != false,
+      kyotakuSticks: (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
+    );
+    final resultPlayers = <String, dynamic>{};
+    for (final entry in result.entries) {
+      final member = memberSnapshots[entry.key]?.data();
+      resultPlayers[entry.key] = {
+        'displayName': member?['displayName'] as String? ?? 'ユーザー',
+        'score': entry.value.score,
+        'rank': entry.value.rank,
+        'point': entry.value.point,
+      };
+    }
+    return {
+      'tableId': tableId,
+      'tableName': tableName,
+      'playerCount': playerUids.length,
+      'players': resultPlayers,
+      'settings': {
+        'startingPoints': startingPoints,
+        'returnPoints': returnPoints,
+        'uma': uma,
+        'rounding': rounding,
+        'allowNegativePoints': settings['allowNegativePoints'] != false,
+      },
+      'kyotakuSticks': (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
+      'settledBy': uid,
+      'completedAt': completedAt,
+    };
+  }
+
+  Map<String, dynamic> _buildInitialGameState({
+    required int playerCount,
+    required Object? rawSeats,
+    required Object? settings,
+    required String uid,
+  }) {
+    final seatFields = playerCount == 3
+        ? const ['east', 'south', 'west']
+        : const ['east', 'south', 'west', 'north'];
+    final seatedUids = [
+      for (final field in seatFields)
+        if (rawSeats is Map && rawSeats[field] is String)
+          rawSeats[field] as String,
+    ];
+    if (seatedUids.length != playerCount ||
+        seatedUids.toSet().length != playerCount) {
+      throw StateError('全員が着席してから対局を開始してください。');
+    }
+    if (!seatedUids.contains(uid)) {
+      throw StateError('対局者だけが対局を開始できます。');
+    }
+    final startingPoints = settings is Map
+        ? (settings['startingPoints'] as num?)?.toInt() ?? 25000
+        : 25000;
+    final initialPlayers = <String, dynamic>{
+      for (final seatedUid in seatedUids)
+        seatedUid: {'score': startingPoints, 'isRiichi': false},
+    };
+    return {
+      'round': {'wind': 'east', 'number': 1, 'honba': 0, 'seq': 1},
+      'kyotakuSticks': 0,
+      // 対局開始時の親順を保存し、精算時の同点判定に使用する。
+      'dealerOrder': seatedUids,
+      'players': initialPlayers,
+    };
+  }
+
   @override
-  Future<void> toggleRiichi(String tableId, String uid) async {
+  Future<void> toggleRiichi(String tableId, String uid, {String? gameId}) async {
     final tableRef = _firestore.collection('tables').doc(tableId);
     final memberRef = tableRef.collection('members').doc(uid);
+    final targetRef =
+        gameId != null ? tableRef.collection('games').doc(gameId) : tableRef;
+    final stateField = gameId != null ? 'state' : 'game';
     await _firestore.runTransaction((transaction) async {
-      final tableSnapshot = await transaction.get(tableRef);
+      final snapshot = await transaction.get(targetRef);
       final memberSnapshot = await transaction.get(memberRef);
-      if (!tableSnapshot.exists || tableSnapshot.data()?['status'] != 'playing') {
-        throw StateError('対局中の卓が見つかりません。');
+      if (!snapshot.exists || snapshot.data()?['status'] != 'playing') {
+        throw StateError('対局中のゲームが見つかりません。');
       }
       if (!memberSnapshot.exists) throw StateError('卓の参加者だけがリーチできます。');
-      final data = tableSnapshot.data()!;
+      final data = snapshot.data()!;
       final seats = data['seats'];
-      if (seats is! Map || !seats.values.contains(uid)) throw StateError('対局者だけがリーチできます。');
-      final rawGame = data['game'];
+      if (seats is! Map || !seats.values.contains(uid)) {
+        throw StateError('対局者だけがリーチできます。');
+      }
+      final rawGame = data[stateField];
       if (rawGame is! Map) throw StateError('対局情報を取得できません。');
-      final game = Map<String, dynamic>.from(rawGame);
-      final rawPlayers = game['players'];
-      if (rawPlayers is! Map || rawPlayers[uid] is! Map) throw StateError('プレイヤー情報を取得できません。');
-      final players = Map<String, dynamic>.from(rawPlayers);
-      final player = Map<String, dynamic>.from(players[uid] as Map);
-      final score = (player['score'] as num?)?.toInt() ?? 0;
-      final kyotaku = (game['kyotakuSticks'] as num?)?.toInt() ?? 0;
-
-      if (player['isRiichi'] == true) {
-        player['score'] = score + 1000;
-        player['isRiichi'] = false;
-        game['kyotakuSticks'] = kyotaku > 0 ? kyotaku - 1 : 0;
-      } else {
-        if (score < 1000) throw StateError('リーチには1,000点以上必要です。');
-        player['score'] = score - 1000;
-        player['isRiichi'] = true;
-        game['kyotakuSticks'] = kyotaku + 1;
-      }
-
-      players[uid] = player;
-      game['players'] = players;
-      transaction.update(tableRef, {'game': game, 'updatedAt': FieldValue.serverTimestamp()});
-    });
-  }
-  @override
-  Future<void> createScoreRequest(String tableId, String winnerUid, Map<String, int> payments, bool isTsumo, int kyotakuAmount) async {
-    final tableRef = _firestore.collection('tables').doc(tableId);
-    await _firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(tableRef);
-      final data = snapshot.data();
-      if (!snapshot.exists || data?['status'] != 'playing') throw StateError('対局中の卓が見つかりません。');
-      final gameRaw = data?['game'];
-      if (gameRaw is! Map) throw StateError('対局情報を取得できません。');
-      final game = Map<String, dynamic>.from(gameRaw);
-      final playersRaw = game['players'];
-      final seatsRaw = data?['seats'];
-      if (playersRaw is! Map || !playersRaw.containsKey(winnerUid)) throw StateError('和了者の情報を取得できません。');
-      if (seatsRaw is! Map || !seatsRaw.values.contains(winnerUid)) throw StateError('和了者の座席情報を取得できません。');
-      if (game['pendingSettlement'] is Map || game['roundAdvance'] is Map) throw StateError('前の局の処理が完了していません。');
-      final normalizedPayments = <String, int>{};
-      for (final entry in payments.entries) {
-        if (entry.key == winnerUid || !playersRaw.containsKey(entry.key) || entry.value <= 0) continue;
-        normalizedPayments[entry.key] = entry.value;
-      }
-      if (normalizedPayments.isEmpty) throw StateError('支払対象のプレイヤーがいません。');
-      game['pendingSettlement'] = {
-        'winnerUid': winnerUid,
-        'isTsumo': isTsumo,
-        'payments': normalizedPayments,
-        'kyotakuAmount': kyotakuAmount,
-      };
-      // 和了時点の親子関係を保持し、支払完了後の「次局へ」で利用する。
-      game['roundAdvance'] = {
-        'winnerUid': winnerUid,
-        'dealerContinues': seatsRaw['east'] == winnerUid,
-      };
-      transaction.update(tableRef, {'game': game, 'updatedAt': FieldValue.serverTimestamp()});
-    });
-  }
-
-  @override
-  Future<void> cancelScoreRequest(String tableId, String winnerUid) async {
-    final tableRef = _firestore.collection('tables').doc(tableId);
-    await _firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(tableRef);
-      final data = snapshot.data();
-      if (!snapshot.exists || data?['status'] != 'playing') {
-        throw StateError('対局中の卓が見つかりません。');
-      }
-      final gameRaw = data?['game'];
-      if (gameRaw is! Map) throw StateError('対局情報を取得できません。');
-      final game = Map<String, dynamic>.from(gameRaw);
-      final settlementRaw = game['pendingSettlement'];
-      if (settlementRaw == null) return;
-      if (settlementRaw is! Map || settlementRaw['winnerUid'] != winnerUid) {
-        throw StateError('自分が登録した点数請求だけを取り消せます。');
-      }
-      game.remove('pendingSettlement');
-      game.remove('roundAdvance');
-      transaction.update(tableRef, {'game': game, 'updatedAt': FieldValue.serverTimestamp()});
-    });
-  }
-
-  @override
-  Future<void> confirmScorePayment(String tableId, String payerUid) async {
-    final tableRef = _firestore.collection('tables').doc(tableId);
-    await _firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(tableRef);
-      final data = snapshot.data();
-      if (!snapshot.exists || data?['status'] != 'playing') throw StateError('対局中の卓が見つかりません。');
-      final seats = data?['seats'];
-      if (seats is! Map || !seats.values.contains(payerUid)) throw StateError('対局者だけが点数を支払えます。');
-      final gameRaw = data?['game'];
-      if (gameRaw is! Map) throw StateError('対局情報を取得できません。');
-      final game = Map<String, dynamic>.from(gameRaw);
-      final settlementRaw = game['pendingSettlement'];
-      if (settlementRaw is! Map) throw StateError('確定待ちの点数請求はありません。');
-      final settlement = Map<String, dynamic>.from(settlementRaw);
-      final winnerUid = settlement['winnerUid'] as String?;
-      final isTsumo = settlement['isTsumo'] == true;
-      final paymentsRaw = settlement['payments'];
-      if (winnerUid == null || paymentsRaw is! Map || !paymentsRaw.containsKey(payerUid)) {
-        throw StateError('この支払は既に完了しているか、対象外です。');
-      }
-      final amount = (paymentsRaw[payerUid] as num).toInt();
-      final kyotakuAmount = (settlement['kyotakuAmount'] as num?)?.toInt() ?? 0;
-      final playersRaw = game['players'];
-      if (playersRaw is! Map || playersRaw[payerUid] is! Map || playersRaw[winnerUid] is! Map) {
-        throw StateError('プレイヤー情報を取得できません。');
-      }
-      final players = Map<String, dynamic>.from(playersRaw);
-      final payer = Map<String, dynamic>.from(players[payerUid] as Map);
-      final winner = Map<String, dynamic>.from(players[winnerUid] as Map);
-      payer['score'] = ((payer['score'] as num?)?.toInt() ?? 0) - amount;
-      final isFinalPayment = !isTsumo || paymentsRaw.length == 1;
-      winner['score'] = ((winner['score'] as num?)?.toInt() ?? 0) + amount + (isFinalPayment ? kyotakuAmount : 0);
-      players[payerUid] = payer;
-      players[winnerUid] = winner;
-      game['players'] = players;
-
-      if (isTsumo) {
-        final remaining = Map<String, dynamic>.from(paymentsRaw)..remove(payerUid);
-        if (remaining.isEmpty) {
-          game.remove('pendingSettlement');
-          game['kyotakuSticks'] = 0;
-        } else {
-          settlement['payments'] = remaining;
-          game['pendingSettlement'] = settlement;
-        }
-      } else {
-        // ロンは最初に支払を確定した一人が全額を支払う。
-        game.remove('pendingSettlement');
-        game['kyotakuSticks'] = 0;
-      }
-      transaction.update(tableRef, {'game': game, 'updatedAt': FieldValue.serverTimestamp()});
-    });
-  }
-
-  @override
-  Future<void> advanceRound(String tableId, String uid) async {
-    final tableRef = _firestore.collection('tables').doc(tableId);
-    final memberRef = tableRef.collection('members').doc(uid);
-    await _firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(tableRef);
-      final memberSnapshot = await transaction.get(memberRef);
-      final data = snapshot.data();
-      if (!snapshot.exists || data?['status'] != 'playing') {
-        throw StateError('対局中の卓が見つかりません。');
-      }
-      if (!memberSnapshot.exists) throw StateError('卓の参加者だけが次局へ進められます。');
-      final rawSeats = data?['seats'];
-      final rawGame = data?['game'];
-      if (rawSeats is! Map || !rawSeats.values.contains(uid) || rawGame is! Map) {
-        throw StateError('対局情報を取得できません。');
-      }
-      final game = Map<String, dynamic>.from(rawGame);
-      if (game['pendingSettlement'] is Map) {
-        throw StateError('点数の支払が完了してから次局へ進んでください。');
-      }
-      final advanceRaw = game['roundAdvance'];
-      if (advanceRaw is! Map || advanceRaw['dealerContinues'] is! bool) {
-        throw StateError('次局へ進める和了結果がありません。');
-      }
-      final roundRaw = game['round'];
-      if (roundRaw is! Map) throw StateError('局情報を取得できません。');
-      final next = RoundProgression.next(
-        currentRound: Map<String, dynamic>.from(roundRaw),
-        currentSeats: Map<String, dynamic>.from(rawSeats),
-        playerCount: (data?['playerCount'] as num?)?.toInt() ?? 4,
-        dealerContinues: advanceRaw['dealerContinues'] as bool,
-      );
-      game['round'] = next['round'];
-      game.remove('roundAdvance');
-
-      // 次局へ進む際、前局のリーチ表示を全員分解除する。
-      // 供託点（kyotakuSticks）と持ち点（score）は次局へ引き継ぐ。
-      final rawPlayers = game['players'];
-      if (rawPlayers is Map) {
-        final players = Map<String, dynamic>.from(rawPlayers);
-        for (final entry in players.entries) {
-          if (entry.value is Map) {
-            final player = Map<String, dynamic>.from(entry.value as Map);
-            player['isRiichi'] = false;
-            players[entry.key] = player;
-          }
-        }
-        game['players'] = players;
-      }
-
-      transaction.update(tableRef, {
-        'seats': next['seats'],
-        'game': game,
+      final nextGame = _applyToggleRiichi(Map<String, dynamic>.from(rawGame), uid);
+      transaction.update(targetRef, {
+        stateField: nextGame,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     });
   }
 
   @override
-  Future<void> settleGame(String tableId, String uid) async {
+  Future<void> createScoreRequest(
+    String tableId,
+    String winnerUid,
+    Map<String, int> payments,
+    bool isTsumo,
+    int kyotakuAmount, {
+    String? gameId,
+  }) async {
     final tableRef = _firestore.collection('tables').doc(tableId);
-    final gameRecordRef = tableRef.collection('Game').doc();
+    final targetRef =
+        gameId != null ? tableRef.collection('games').doc(gameId) : tableRef;
+    final stateField = gameId != null ? 'state' : 'game';
     await _firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(tableRef);
+      final snapshot = await transaction.get(targetRef);
       final data = snapshot.data();
       if (!snapshot.exists || data?['status'] != 'playing') {
-        throw StateError('精算できる対局中の卓が見つかりません。');
+        throw StateError('対局中のゲームが見つかりません。');
+      }
+      final gameRaw = data?[stateField];
+      final seatsRaw = data?['seats'];
+      if (gameRaw is! Map || seatsRaw is! Map) {
+        throw StateError('対局情報を取得できません。');
+      }
+      final nextGame = _applyCreateScoreRequest(
+        Map<String, dynamic>.from(gameRaw),
+        seatsRaw,
+        winnerUid,
+        payments,
+        isTsumo,
+        kyotakuAmount,
+      );
+      transaction.update(targetRef, {
+        stateField: nextGame,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  @override
+  Future<void> cancelScoreRequest(
+    String tableId,
+    String winnerUid, {
+    String? gameId,
+  }) async {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    final targetRef =
+        gameId != null ? tableRef.collection('games').doc(gameId) : tableRef;
+    final stateField = gameId != null ? 'state' : 'game';
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(targetRef);
+      final data = snapshot.data();
+      if (!snapshot.exists || data?['status'] != 'playing') {
+        throw StateError('対局中のゲームが見つかりません。');
+      }
+      final gameRaw = data?[stateField];
+      if (gameRaw is! Map) throw StateError('対局情報を取得できません。');
+      final nextGame =
+          _applyCancelScoreRequest(Map<String, dynamic>.from(gameRaw), winnerUid);
+      if (nextGame == null) return;
+      transaction.update(targetRef, {
+        stateField: nextGame,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  @override
+  Future<void> confirmScorePayment(
+    String tableId,
+    String payerUid, {
+    String? gameId,
+  }) async {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    final targetRef =
+        gameId != null ? tableRef.collection('games').doc(gameId) : tableRef;
+    final stateField = gameId != null ? 'state' : 'game';
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(targetRef);
+      final data = snapshot.data();
+      if (!snapshot.exists || data?['status'] != 'playing') {
+        throw StateError('対局中のゲームが見つかりません。');
       }
       final seats = data?['seats'];
-      final gameRaw = data?['game'];
+      if (seats is! Map || !seats.values.contains(payerUid)) {
+        throw StateError('対局者だけが点数を支払えます。');
+      }
+      final gameRaw = data?[stateField];
+      if (gameRaw is! Map) throw StateError('対局情報を取得できません。');
+      final nextGame =
+          _applyConfirmScorePayment(Map<String, dynamic>.from(gameRaw), payerUid);
+      transaction.update(targetRef, {
+        stateField: nextGame,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  @override
+  Future<void> advanceRound(
+    String tableId,
+    String uid, {
+    String? gameId,
+  }) async {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    final memberRef = tableRef.collection('members').doc(uid);
+    final targetRef =
+        gameId != null ? tableRef.collection('games').doc(gameId) : tableRef;
+    final stateField = gameId != null ? 'state' : 'game';
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(targetRef);
+      final memberSnapshot = await transaction.get(memberRef);
+      final data = snapshot.data();
+      if (!snapshot.exists || data?['status'] != 'playing') {
+        throw StateError('対局中のゲームが見つかりません。');
+      }
+      if (!memberSnapshot.exists) throw StateError('卓の参加者だけが次局へ進められます。');
+      final rawSeats = data?['seats'];
+      final rawGame = data?[stateField];
+      if (rawSeats is! Map || !rawSeats.values.contains(uid) || rawGame is! Map) {
+        throw StateError('対局情報を取得できません。');
+      }
+      final next = _applyAdvanceRound(
+        Map<String, dynamic>.from(rawGame),
+        rawSeats,
+        (data?['playerCount'] as num?)?.toInt() ?? 4,
+      );
+      transaction.update(targetRef, {
+        'seats': next['seats'],
+        stateField: next['state'],
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  @override
+  Future<void> settleGame(
+    String tableId,
+    String uid, {
+    String? gameId,
+  }) async {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    final targetRef =
+        gameId != null ? tableRef.collection('games').doc(gameId) : tableRef;
+    final stateField = gameId != null ? 'state' : 'game';
+    final gameRecordRef = gameId == null ? tableRef.collection('Game').doc() : null;
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(targetRef);
+      final data = snapshot.data();
+      if (!snapshot.exists || data?['status'] != 'playing') {
+        throw StateError('精算できる対局中のゲームが見つかりません。');
+      }
+      final seats = data?['seats'];
+      final gameRaw = data?[stateField];
       if (seats is! Map || !seats.values.contains(uid) || gameRaw is! Map) {
         throw StateError('対局者だけが精算できます。');
       }
@@ -816,82 +1305,44 @@ class FirestoreTableStore implements TableStore {
           game['roundAdvance']['dealerContinues'] is! bool) {
         throw StateError('次局へ進める状態になってから精算してください。');
       }
-      final rawPlayers = game['players'];
       final settingsRaw = data?['settings'];
-      if (rawPlayers is! Map || settingsRaw is! Map) {
+      if (settingsRaw is! Map) {
         throw StateError('精算に必要な対局情報を取得できません。');
       }
+      final playerCount = (data?['playerCount'] as num?)?.toInt() ?? 4;
       final playerUids = seats.values.whereType<String>().toList();
-      if (playerUids.length != ((data?['playerCount'] as num?)?.toInt() ?? 4) ||
-          playerUids.toSet().length != playerUids.length) {
-        throw StateError('対局者の座席情報が不正です。');
-      }
       final memberSnapshots = <String, DocumentSnapshot<Map<String, dynamic>>>{};
       for (final playerUid in playerUids) {
         final memberRef = tableRef.collection('members').doc(playerUid);
         memberSnapshots[playerUid] = await transaction.get(memberRef);
       }
-      final settings = Map<String, dynamic>.from(settingsRaw);
-      final startingPoints = (settings['startingPoints'] as num?)?.toInt() ?? 25000;
-      final returnPoints = (settings['returnPoints'] as num?)?.toInt() ?? 30000;
-      final rounding = settings['rounding'] as String? ?? 'round';
-      final umaRaw = settings['uma'];
-      final uma = umaRaw is List
-          ? umaRaw.map((value) => (value as num).toDouble()).toList()
-          : <double>[];
-      final playerScores = <String, int>{};
-      for (final playerUid in playerUids) {
-        final player = rawPlayers[playerUid];
-        if (player is! Map || player['score'] is! num) {
-          throw StateError('プレイヤーの持ち点を取得できません。');
-        }
-        playerScores[playerUid] = (player['score'] as num).toInt();
-      }
-      final result = SettlementCalculator.calculate(
-        scores: playerScores,
-        startingPoints: startingPoints,
-        returnPoints: returnPoints,
-        uma: uma,
-        rounding: rounding,
-        dealerOrder: game['dealerOrder'] is List
-            ? (game['dealerOrder'] as List).whereType<String>().toList()
-            : playerUids,
-        allowNegativePoints: settings['allowNegativePoints'] != false,
-        kyotakuSticks: (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
-      );
-      final resultPlayers = <String, dynamic>{};
-      for (final entry in result.entries) {
-        final member = memberSnapshots[entry.key]?.data();
-        resultPlayers[entry.key] = {
-          'displayName': member?['displayName'] as String? ?? 'ユーザー',
-          'score': entry.value.score,
-          'rank': entry.value.rank,
-          'point': entry.value.point,
-        };
-      }
       final completedAt = FieldValue.serverTimestamp();
-      transaction.set(gameRecordRef, {
-        'tableId': tableId,
-        'tableName': data?['name'] as String? ?? '',
-        'playerCount': playerUids.length,
-        'players': resultPlayers,
-        'settings': {
-          'startingPoints': startingPoints,
-          'returnPoints': returnPoints,
-          'uma': uma,
-          'rounding': rounding,
-          'allowNegativePoints': settings['allowNegativePoints'] != false,
-        },
-        'kyotakuSticks': (game['kyotakuSticks'] as num?)?.toInt() ?? 0,
-        'settledBy': uid,
-        'completedAt': completedAt,
-      });
-      transaction.update(tableRef, {
-        'status': 'completed',
-        'latestGameId': gameRecordRef.id,
-        'result': FieldValue.delete(),
-        'updatedAt': completedAt,
-      });
+      final resultPayload = _buildSettlementResult(
+        tableId: tableId,
+        tableName: (data?['tableName'] ?? data?['name']) as String? ?? '',
+        uid: uid,
+        playerCount: playerCount,
+        seats: seats,
+        game: game,
+        settingsRaw: settingsRaw,
+        memberSnapshots: memberSnapshots,
+        completedAt: completedAt,
+      );
+      if (gameId != null) {
+        transaction.update(targetRef, {
+          'status': 'completed',
+          'result': resultPayload,
+          'updatedAt': completedAt,
+        });
+      } else {
+        transaction.set(gameRecordRef!, resultPayload);
+        transaction.update(tableRef, {
+          'status': 'completed',
+          'latestGameId': gameRecordRef.id,
+          'result': FieldValue.delete(),
+          'updatedAt': completedAt,
+        });
+      }
     });
   }
 
@@ -941,53 +1392,33 @@ class FirestoreTableStore implements TableStore {
   }
 
   @override
-  Future<void> startGame(String tableId, String uid) async {
+  Future<void> startGame(String tableId, String uid, {String? gameId}) async {
     final tableRef = _firestore.collection('tables').doc(tableId);
     final memberRef = tableRef.collection('members').doc(uid);
+    final targetRef =
+        gameId != null ? tableRef.collection('games').doc(gameId) : tableRef;
+    final stateField = gameId != null ? 'state' : 'game';
 
     await _firestore.runTransaction((transaction) async {
-      final tableSnapshot = await transaction.get(tableRef);
+      final snapshot = await transaction.get(targetRef);
       final memberSnapshot = await transaction.get(memberRef);
-      if (!tableSnapshot.exists || tableSnapshot.data()?['status'] != 'waiting') {
+      if (!snapshot.exists || snapshot.data()?['status'] != 'waiting') {
         throw StateError('対局を開始できるロビーが見つかりません。');
       }
       if (!memberSnapshot.exists) {
         throw StateError('卓の参加者だけが対局を開始できます。');
       }
 
-      final data = tableSnapshot.data()!;
-      final playerCount = (data['playerCount'] as num?)?.toInt() ?? 4;
-      final rawSeats = data['seats'];
-      final seatFields = playerCount == 3
-          ? const ['east', 'south', 'west']
-          : const ['east', 'south', 'west', 'north'];
-      final seatedUids = [
-        for (final field in seatFields)
-          if (rawSeats is Map && rawSeats[field] is String)
-            rawSeats[field] as String,
-      ];
-      if (seatedUids.length != playerCount ||
-          seatedUids.toSet().length != playerCount) {
-        throw StateError('全員が着席してから対局を開始してください。');
-      }
-      if (!seatedUids.contains(uid)) {
-        throw StateError('対局者だけが対局を開始できます。');
-      }
-
-      final settings = data['settings'];
-      final startingPoints = settings is Map ? (settings['startingPoints'] as num?)?.toInt() ?? 25000 : 25000;
-      final initialPlayers = <String, dynamic>{
-        for (final seatedUid in seatedUids) seatedUid: {'score': startingPoints, 'isRiichi': false},
-      };
-      transaction.update(tableRef, {
+      final data = snapshot.data()!;
+      final initialState = _buildInitialGameState(
+        playerCount: (data['playerCount'] as num?)?.toInt() ?? 4,
+        rawSeats: data['seats'],
+        settings: data['settings'],
+        uid: uid,
+      );
+      transaction.update(targetRef, {
         'status': 'playing',
-        'game': {
-          'round': {'wind': 'east', 'number': 1, 'honba': 0, 'seq': 1},
-          'kyotakuSticks': 0,
-          // 対局開始時の親順を保存し、精算時の同点判定に使用する。
-          'dealerOrder': seatedUids,
-          'players': initialPlayers,
-        },
+        stateField: initialState,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     });
@@ -1040,39 +1471,36 @@ class FirestoreTableStore implements TableStore {
     String tableId,
     String uid,
     int playerCount,
-    Map<String, String?> Function(Map<String, String?> current) arrange,
-  ) async {
+    Map<String, String?> Function(Map<String, String?> current) arrange, {
+    String? gameId,
+  }) async {
     final tableRef = _firestore.collection('tables').doc(tableId);
     final memberRef = tableRef.collection('members').doc(uid);
+    final targetRef =
+        gameId != null ? tableRef.collection('games').doc(gameId) : tableRef;
 
     await _firestore.runTransaction((transaction) async {
-      final tableSnapshot = await transaction.get(tableRef);
+      final snapshot = await transaction.get(targetRef);
       final memberSnapshot = await transaction.get(memberRef);
-      if (!tableSnapshot.exists || tableSnapshot.data()?['status'] != 'waiting') {
+      if (!snapshot.exists || snapshot.data()?['status'] != 'waiting') {
         throw StateError('座席を変更できるロビーが見つかりません。');
       }
       if (!memberSnapshot.exists) {
         throw StateError('卓の参加者だけが起家を決められます。');
       }
 
-      final data = tableSnapshot.data()!;
+      final data = snapshot.data()!;
       final actualPlayerCount = (data['playerCount'] as num?)?.toInt() ?? 4;
       if (actualPlayerCount != playerCount) {
-        throw StateError('卓の対局人数が変更されています。画面を更新してください。');
+        throw StateError('対局人数が変更されています。画面を更新してください。');
       }
-      final rawSeats = data['seats'];
-      final current = <String, String?>{
-        'east': rawSeats is Map ? rawSeats['east'] as String? : null,
-        'south': rawSeats is Map ? rawSeats['south'] as String? : null,
-        'west': rawSeats is Map ? rawSeats['west'] as String? : null,
-        'north': rawSeats is Map ? rawSeats['north'] as String? : null,
-      };
+      final current = _normalizeSeats(data['seats']);
       if (!current.values.contains(uid)) {
         throw StateError('起家を決めるには、先に対局者の席に入ってください。');
       }
 
       final nextSeats = arrange(current);
-      transaction.update(tableRef, {
+      transaction.update(targetRef, {
         'seats': nextSeats,
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -1080,22 +1508,34 @@ class FirestoreTableStore implements TableStore {
   }
 
   @override
-  Future<void> randomizeSeats(String tableId, int playerCount, String uid) {
+  Future<void> randomizeSeats(
+    String tableId,
+    int playerCount,
+    String uid, {
+    String? gameId,
+  }) {
     return _updateSeatArrangement(
       tableId,
       uid,
       playerCount,
       (current) => SeatArrangement.randomize(current, playerCount),
+      gameId: gameId,
     );
   }
 
   @override
-  Future<void> chooseDealer(String tableId, int playerCount, String uid) {
+  Future<void> chooseDealer(
+    String tableId,
+    int playerCount,
+    String uid, {
+    String? gameId,
+  }) {
     return _updateSeatArrangement(
       tableId,
       uid,
       playerCount,
       (current) => SeatArrangement.chooseDealer(current, playerCount),
+      gameId: gameId,
     );
   }
 
@@ -1264,6 +1704,25 @@ class TableRepository {
     return _store.watchGames(tableId);
   }
 
+  Stream<GameInfo?> watchGame(String tableId, String gameId) {
+    if (_auth.currentUser == null) {
+      return Stream.error(StateError('ゲーム情報を表示するにはログインが必要です。'));
+    }
+    return _store.watchGame(tableId, gameId);
+  }
+
+  Future<void> joinGame(String tableId, String gameId, String wind) async {
+    final uid = currentUserUid;
+    if (uid == null) throw StateError('ゲームに参加するにはログインが必要です。');
+    await _store.joinGame(tableId, gameId, wind, uid);
+  }
+
+  Future<void> leaveGame(String tableId, String gameId) async {
+    final uid = currentUserUid;
+    if (uid == null) throw StateError('ゲームから退出するにはログインが必要です。');
+    await _store.leaveGame(tableId, gameId, uid);
+  }
+
   Stream<List<TableMember>> watchMembers(String tableId) {
     if (_auth.currentUser == null) {
       return Stream.error(StateError('ロビーを表示するにはログインが必要です。'));
@@ -1282,33 +1741,49 @@ class TableRepository {
     if (_auth.currentUser == null) return Stream.error(StateError('卓の状態を取得するにはログインが必要です。'));
     return _store.watchStatus(tableId);
   }
-  Stream<GameState> watchGameState(String tableId) {
+
+  Stream<GameState> watchGameState(String tableId, {String? gameId}) {
     if (_auth.currentUser == null) return Stream.error(StateError('対局情報を取得するにはログインが必要です。'));
-    return _store.watchGameState(tableId);
+    return _store.watchGameState(tableId, gameId: gameId);
   }
-  Future<void> createScoreRequest(String tableId, {required String winnerUid, required Map<String, int> payments, required bool isTsumo, required int kyotakuAmount}) async {
+
+  Future<void> createScoreRequest(
+    String tableId, {
+    String? gameId,
+    required String winnerUid,
+    required Map<String, int> payments,
+    required bool isTsumo,
+    required int kyotakuAmount,
+  }) async {
     final uid = currentUserUid;
     if (uid == null) throw StateError('点数請求にはログインが必要です。');
     if (uid != winnerUid) throw StateError('和了者本人だけが点数請求できます。');
-    await _store.createScoreRequest(tableId, winnerUid, payments, isTsumo, kyotakuAmount);
+    await _store.createScoreRequest(
+      tableId,
+      winnerUid,
+      payments,
+      isTsumo,
+      kyotakuAmount,
+      gameId: gameId,
+    );
   }
 
-  Future<void> cancelScoreRequest(String tableId) async {
+  Future<void> cancelScoreRequest(String tableId, {String? gameId}) async {
     final uid = currentUserUid;
     if (uid == null) throw StateError('点数請求の取消にはログインが必要です。');
-    await _store.cancelScoreRequest(tableId, uid);
+    await _store.cancelScoreRequest(tableId, uid, gameId: gameId);
   }
 
-  Future<void> confirmScorePayment(String tableId) async {
+  Future<void> confirmScorePayment(String tableId, {String? gameId}) async {
     final uid = currentUserUid;
     if (uid == null) throw StateError('点数を支払うにはログインが必要です。');
-    await _store.confirmScorePayment(tableId, uid);
+    await _store.confirmScorePayment(tableId, uid, gameId: gameId);
   }
 
-  Future<void> settleGame(String tableId) async {
+  Future<void> settleGame(String tableId, {String? gameId}) async {
     final uid = currentUserUid;
     if (uid == null) throw StateError('精算するにはログインが必要です。');
-    await _store.settleGame(tableId, uid);
+    await _store.settleGame(tableId, uid, gameId: gameId);
   }
 
   Stream<List<GameResultRecord>> watchGameResults(String tableId) {
@@ -1324,22 +1799,22 @@ class TableRepository {
     await _store.returnToLobby(tableId, uid);
   }
 
-  Future<void> advanceRound(String tableId) async {
+  Future<void> advanceRound(String tableId, {String? gameId}) async {
     final uid = currentUserUid;
     if (uid == null) throw StateError('次局へ進むにはログインが必要です。');
-    await _store.advanceRound(tableId, uid);
+    await _store.advanceRound(tableId, uid, gameId: gameId);
   }
 
-  Future<void> toggleRiichi(String tableId) async {
+  Future<void> toggleRiichi(String tableId, {String? gameId}) async {
     final uid = currentUserUid;
     if (uid == null) throw StateError('リーチするにはログインが必要です。');
-    await _store.toggleRiichi(tableId, uid);
+    await _store.toggleRiichi(tableId, uid, gameId: gameId);
   }
 
-  Future<void> startGame(String tableId) async {
+  Future<void> startGame(String tableId, {String? gameId}) async {
     final uid = currentUserUid;
     if (uid == null) throw StateError('対局を開始するにはログインが必要です。');
-    await _store.startGame(tableId, uid);
+    await _store.startGame(tableId, uid, gameId: gameId);
   }
 
   Future<void> assignSeat(String tableId, String wind) async {
@@ -1348,15 +1823,15 @@ class TableRepository {
     await _store.assignSeat(tableId, wind, uid);
   }
 
-  Future<void> randomizeSeats(String tableId, int playerCount) async {
+  Future<void> randomizeSeats(String tableId, int playerCount, {String? gameId}) async {
     final uid = currentUserUid;
     if (uid == null) throw StateError('起家を決めるにはログインが必要です。');
-    await _store.randomizeSeats(tableId, playerCount, uid);
+    await _store.randomizeSeats(tableId, playerCount, uid, gameId: gameId);
   }
 
-  Future<void> chooseDealer(String tableId, int playerCount) async {
+  Future<void> chooseDealer(String tableId, int playerCount, {String? gameId}) async {
     final uid = currentUserUid;
     if (uid == null) throw StateError('起家を決めるにはログインが必要です。');
-    await _store.chooseDealer(tableId, playerCount, uid);
+    await _store.chooseDealer(tableId, playerCount, uid, gameId: gameId);
   }
 }

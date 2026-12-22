@@ -114,5 +114,33 @@ void main() {
       expect(document.containsKey('createdAt'), isFalse);
       expect(document.containsKey('updatedAt'), isFalse);
     });
+
+    test('着席判定・着席人数・風キーの座席マップを返す', () {
+      final info = GameInfo(
+        id: 'game-789',
+        tableId: 'table-789',
+        tableName: 'テスト卓',
+        playerCount: 3,
+        settings: const {'startingPoints': 35000},
+        status: 'waiting',
+        seats: const {
+          'east': 'user-a',
+          'south': 'user-b',
+          'west': null,
+          'north': null,
+        },
+        state: const {},
+      );
+
+      expect(info.isSeated('user-a'), isTrue);
+      expect(info.isSeated('user-c'), isFalse);
+      expect(info.seatedCount, 2);
+      expect(info.windSeats, {
+        '東': 'user-a',
+        '南': 'user-b',
+        '西': null,
+        '北': null,
+      });
+    });
   });
 }

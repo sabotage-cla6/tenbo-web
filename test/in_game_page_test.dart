@@ -345,5 +345,52 @@ void main() {
       expect(find.text('支払'), findsNothing);
     });
 
+    testWidgets('gameId指定時はgameId単位で状態購読・リーチ・次局進行を行う', (tester) async {
+      final repository = MockTableRepository();
+      when(repository.watchGameState('table-123', gameId: 'game-456'))
+          .thenAnswer((_) => Stream.value(
+                const GameState(
+                  round: GameRound(wind: 'east', number: 2, honba: 1, seq: 1),
+                  kyotakuSticks: 1,
+                  players: {
+                    'south-uid': GamePlayerState(score: 24000, isRiichi: false),
+                  },
+                  hasPendingRoundAdvance: true,
+                ),
+              ));
+      when(repository.toggleRiichi('table-123', gameId: 'game-456'))
+          .thenAnswer((_) async {});
+      when(repository.advanceRound('table-123', gameId: 'game-456'))
+          .thenAnswer((_) async {});
+
+      await tester.pumpWidget(MaterialApp(
+        home: InGamePage(
+          tableName: 'ゲーム単位テスト卓',
+          players: const [
+            GamePlayer(uid: 'south-uid', wind: '南', name: '自分', score: 25000),
+          ],
+          tableId: 'table-123',
+          gameId: 'game-456',
+          currentUserUid: 'south-uid',
+          repository: repository,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('東2局'), findsOneWidget);
+      expect(find.text('24,000'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('リーチ'));
+      await tester.tap(find.text('リーチ'));
+      await tester.pumpAndSettle();
+      verify(repository.toggleRiichi('table-123', gameId: 'game-456')).called(1);
+
+      await tester.ensureVisible(find.text('次局へ'));
+      await tester.tap(find.text('次局へ'));
+      await tester.pumpAndSettle();
+      verify(repository.advanceRound('table-123', gameId: 'game-456')).called(1);
+      verify(repository.watchGameState('table-123', gameId: 'game-456')).called(1);
+    });
+
   });
 }
