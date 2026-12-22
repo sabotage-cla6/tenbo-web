@@ -368,8 +368,8 @@ abstract interface class TableStore {
   Future<void> joinGame(String tableId, String gameId, String wind, String uid);
   Future<void> leaveGame(String tableId, String gameId, String uid);
   Stream<List<TableMember>> watchMembers(String tableId);
-  Stream<Map<String, String?>> watchSeats(String tableId);
-  Stream<String> watchStatus(String tableId);
+  Stream<Map<String, String?>> watchSeats(String tableId, {String? gameId});
+  Stream<String> watchStatus(String tableId, {String? gameId});
   Stream<GameState> watchGameState(String tableId, {String? gameId});
   Future<void> toggleRiichi(String tableId, String uid, {String? gameId});
   Future<void> createScoreRequest(
@@ -444,7 +444,24 @@ class FirestoreTableStore implements TableStore {
     if (!document.exists) return null;
     final data = document.data();
     if (data == null || data['status'] != 'waiting') return null;
-    return TableInfo.fromDocument(document.id, data);
+
+    // 卓に紐づく最新の待機中ゲームを特定する。ゲームIDは卓ドキュメントに
+    // 埋め込まず、ゲームコレクションから取得する。
+    final games = await document.reference
+        .collection('games')
+        .orderBy('createdAt', descending: true)
+        .get();
+    String? waitingGameId;
+    for (final game in games.docs) {
+      if (game.data()['status'] == 'waiting') {
+        waitingGameId = game.id;
+        break;
+      }
+    }
+    return TableInfo.fromDocument(document.id, {
+      ...data,
+      if (waitingGameId != null) 'currentGameId': waitingGameId,
+    });
   }
 
   @override
@@ -731,9 +748,14 @@ class FirestoreTableStore implements TableStore {
   }
 
   @override
-  Stream<Map<String, String?>> watchSeats(String tableId) {
-    return _firestore.collection('tables').doc(tableId).snapshots().map((snapshot) {
-      final rawSeats = snapshot.data()?['seats'];
+  Stream<Map<String, String?>> watchSeats(String tableId, {String? gameId}) {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    final source = gameId == null
+        ? tableRef.snapshots()
+        : tableRef.collection('games').doc(gameId).snapshots();
+    return source.map((snapshot) {
+      final data = snapshot.data();
+      final rawSeats = data?['seats'];
       final seats = rawSeats is Map ? rawSeats : const <String, dynamic>{};
       return {
         '東': seats['east'] as String?,
@@ -745,8 +767,12 @@ class FirestoreTableStore implements TableStore {
   }
 
   @override
-  Stream<String> watchStatus(String tableId) {
-    return _firestore.collection('tables').doc(tableId).snapshots().map(
+  Stream<String> watchStatus(String tableId, {String? gameId}) {
+    final tableRef = _firestore.collection('tables').doc(tableId);
+    final source = gameId == null
+        ? tableRef.snapshots()
+        : tableRef.collection('games').doc(gameId).snapshots();
+    return source.map(
       (snapshot) => snapshot.data()?['status'] as String? ?? 'waiting',
     );
   }
@@ -1886,16 +1912,16 @@ class TableRepository {
     return _store.watchMembers(tableId);
   }
 
-  Stream<Map<String, String?>> watchSeats(String tableId) {
+  Stream<Map<String, String?>> watchSeats(String tableId, {String? gameId}) {
     if (_auth.currentUser == null) {
       return Stream.error(StateError('ロビーを表示するにはログインが必要です。'));
     }
-    return _store.watchSeats(tableId);
+    return _store.watchSeats(tableId, gameId: gameId);
   }
 
-  Stream<String> watchStatus(String tableId) {
+  Stream<String> watchStatus(String tableId, {String? gameId}) {
     if (_auth.currentUser == null) return Stream.error(StateError('卓の状態を取得するにはログインが必要です。'));
-    return _store.watchStatus(tableId);
+    return _store.watchStatus(tableId, gameId: gameId);
   }
 
   Stream<GameState> watchGameState(String tableId, {String? gameId}) {
