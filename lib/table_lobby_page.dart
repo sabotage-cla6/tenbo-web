@@ -227,7 +227,7 @@ class TableLobbyPage extends StatelessWidget {
                     color: Colors.white,
                     child: ListTile(
                       title: Text('${game.playerCount}人麻雀 ・ ${_formatPoints(game.settings['startingPoints'])}点持ち'),
-                      subtitle: Text('${game.seatedCount}/${game.playerCount}人 ・ ${game.status == 'waiting' ? '参加者募集中' : game.status == 'playing' ? '対局中' : '対局終了'}'),
+                      subtitle: Text('${game.seatedCount}/${game.playerCount}人'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: game.status == 'waiting'
                           ? () => Navigator.of(context).pushReplacement(
