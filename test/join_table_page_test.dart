@@ -34,7 +34,7 @@ void main() {
         (tester) async {
       var registeredTableId;
       final repository = MockTableRepository();
-      when(repository.watchStatus('table-123'))
+      when(repository.watchStatus('table-123', gameId: 'game-123'))
           .thenAnswer((_) => Stream<String>.value('waiting'));
       await tester.pumpWidget(
         MaterialApp(
@@ -56,6 +56,7 @@ void main() {
                 name: '金曜夜セット麻雀',
                 ownerName: '作成者',
                 playerCount: 4,
+                currentGameId: 'game-123',
                 settings: {
                   'startingPoints': 25000,
                   'returnPoints': 30000,
@@ -77,7 +78,7 @@ void main() {
       expect(find.text('table-123'), findsOneWidget);
       expect(find.text('作成者'), findsOneWidget);
       expect(find.text('参加者2'), findsOneWidget);
-      verify(repository.watchStatus('table-123')).called(greaterThan(0));
+      verify(repository.watchStatus('table-123', gameId: 'game-123')).called(greaterThan(0));
     });
 
     testWidgets('該当する卓がなければロビーへ遷移しない', (tester) async {
