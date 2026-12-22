@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:mockito/mockito.dart';
+import 'package:tenbo_web/game_info.dart';
 import 'package:tenbo_web/table_repository.dart';
 
 class MockTableRepository extends Mock implements TableRepository {
