@@ -12,6 +12,7 @@ const _paper = Color(0xFFF7F5EF);
 class TableLobbyPage extends StatelessWidget {
   const TableLobbyPage({
     required this.tableId,
+    this.gameId,
     required this.tableName,
     required this.playerCount,
     required this.settings,
@@ -29,6 +30,7 @@ class TableLobbyPage extends StatelessWidget {
   });
 
   final String tableId;
+  final String? gameId;
   final String tableName;
   final int playerCount;
   final Map<String, dynamic> settings;
@@ -697,6 +699,7 @@ class _GameStatusRedirect extends StatefulWidget {
     required this.players,
     required this.startingPoints,
     required this.tableId,
+    this.gameId,
     required this.currentUserUid,
     required this.repository,
     required this.child,
@@ -707,6 +710,7 @@ class _GameStatusRedirect extends StatefulWidget {
   final List<GamePlayer> players;
   final int startingPoints;
   final String tableId;
+  final String? gameId;
   final String? currentUserUid;
   final TableRepository? repository;
   final Widget child;
