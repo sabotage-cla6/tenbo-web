@@ -540,9 +540,9 @@ class TableLobbyPage extends StatelessWidget {
                               const SizedBox(height: 8),
                               StreamBuilder<Map<String, String?>>(
                                 stream: seatsStream ??
-                                    gameId == null
+                                    (gameId == null
                                         ? _repository.watchSeats(tableId)
-                                        : _repository.watchSeats(tableId, gameId: gameId),
+                                        : _repository.watchSeats(tableId, gameId: gameId)),
                                 initialData: const {'東': null, '南': null, '西': null, '北': null},
                                 builder: (context, seatSnapshot) {
                                   final seats = seatSnapshot.data ?? const <String, String?>{};
@@ -592,7 +592,7 @@ class TableLobbyPage extends StatelessWidget {
                                             (name) => name != null && name.trim().isNotEmpty,
                                           );
                                           final startingPoints =
-                                              (settings['startingPoints'] as num?)?.toInt() ??
+                                              (effectiveSettings['startingPoints'] as num?)?.toInt() ??
                                                   25000;
                                           final gamePlayers = [
                                             for (final wind in _winds.take(safePlayerCount))
@@ -606,9 +606,9 @@ class TableLobbyPage extends StatelessWidget {
                                           ];
                                           return StreamBuilder<String>(
                                             stream: statusStream ??
-                                                gameId == null
+                                                (gameId == null
                                                     ? _repository.watchStatus(tableId)
-                                                    : _repository.watchStatus(tableId, gameId: gameId),
+                                                    : _repository.watchStatus(tableId, gameId: gameId)),
                                             initialData: 'waiting',
                                             builder: (context, statusSnapshot) {
                                               final isWaiting =
