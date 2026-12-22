@@ -746,6 +746,7 @@ class _GameStatusRedirectState extends State<_GameStatusRedirect> {
               players: widget.players,
               startingPoints: widget.startingPoints,
               tableId: widget.tableId,
+              gameId: widget.gameId,
               currentUserUid: widget.currentUserUid,
               repository: widget.repository,
             );
