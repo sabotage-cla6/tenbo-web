@@ -174,7 +174,16 @@ class TableLobbyPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (gameId == null) return _buildLobby(context);
+    if (gameId == null) {
+      return StreamBuilder<List<GameInfo>>(
+        stream: _repository.watchGames(tableId),
+        builder: (context, snapshot) {
+          final games = snapshot.data ?? const <GameInfo>[];
+          if (games.isNotEmpty) return _buildGameList(context, games);
+          return _buildLobby(context);
+        },
+      );
+    }
     return StreamBuilder<GameInfo?>(
       stream: _repository.watchGame(tableId, gameId!),
       builder: (context, snapshot) {
@@ -194,6 +203,87 @@ class TableLobbyPage extends StatelessWidget {
           lobbySettings: game.settings,
         );
       },
+    );
+  }
+
+  Widget _buildGameList(BuildContext context, List<GameInfo> games) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: _paper,
+        foregroundColor: _ink,
+        title: const Text('ゲーム一覧'),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Text(tableName, style: const TextStyle(color: _ink, fontSize: 22, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 16),
+                for (final game in games)
+                  Card(
+                    color: Colors.white,
+                    child: ListTile(
+                      title: Text('${game.playerCount}人麻雀 ・ ${_formatPoints(game.settings['startingPoints'])}点持ち'),
+                      subtitle: Text('${game.seatedCount}/${game.playerCount}人 ・ ${game.status == 'waiting' ? '参加者募集中' : game.status == 'playing' ? '対局中' : '対局終了'}'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: game.status == 'waiting'
+                          ? () => Navigator.of(context).pushReplacement(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => TableLobbyPage(
+                                    tableId: tableId,
+                                    gameId: game.id,
+                                    tableName: tableName,
+                                    playerCount: game.playerCount,
+                                    settings: game.settings,
+                                    ownerName: ownerName,
+                                    currentUserUid: currentUserUid,
+                                    repository: _repository,
+                                  ),
+                                ),
+                              )
+                          : null,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () async {
+                    try {
+                      final newGameId = await _repository.createGame(tableId);
+                      if (!context.mounted) return;
+                      Navigator.of(context).pushReplacement(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TableLobbyPage(
+                            tableId: tableId,
+                            gameId: newGameId,
+                            tableName: tableName,
+                            playerCount: playerCount,
+                            settings: settings,
+                            ownerName: ownerName,
+                            currentUserUid: currentUserUid,
+                            repository: _repository,
+                          ),
+                        ),
+                      );
+                    } catch (error) {
+                      if (!context.mounted) return;
+                      final message = error is StateError
+                          ? error.message.toString()
+                          : 'ゲームを作成できませんでした。';
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+                    }
+                  },
+                  icon: const Icon(Icons.add),
+                  label: const Text('ゲームを作成'),
+                  style: FilledButton.styleFrom(backgroundColor: _green, foregroundColor: Colors.white),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
