@@ -101,14 +101,14 @@ class MockTableStore extends Mock implements TableStore {
   @override
   Stream<Map<String, String?>> watchSeats(String? tableId, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#watchSeats, [tableId], {#gameId: gameId}),
+        Invocation.method(#watchSeats, [tableId], gameId == null ? {} : {#gameId: gameId}),
         returnValue: const Stream<Map<String, String?>>.empty(),
       ) as Stream<Map<String, String?>>;
 
   @override
   Stream<String> watchStatus(String? tableId, {String? gameId}) =>
       super.noSuchMethod(
-        Invocation.method(#watchStatus, [tableId], {#gameId: gameId}),
+        Invocation.method(#watchStatus, [tableId], gameId == null ? {} : {#gameId: gameId}),
         returnValue: const Stream<String>.empty(),
       ) as Stream<String>;
 
