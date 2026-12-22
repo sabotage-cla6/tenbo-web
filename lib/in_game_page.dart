@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'table_lobby_page.dart';
@@ -200,7 +201,11 @@ class InGamePage extends StatelessWidget {
     try { await _repository.declareDraw(tableId!, result, gameId: gameId); }
     catch (error) {
       if (!context.mounted) return;
-      final message = error is StateError ? error.message.toString() : '流局の宣言に失敗しました。';
+      final message = error is StateError
+          ? error.message.toString()
+          : error is FirebaseException
+              ? '流局の宣言に失敗しました（Firestore: ${error.code}）。'
+              : '流局の宣言に失敗しました（${error.runtimeType}）。';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
   }
