@@ -726,6 +726,47 @@ service cloud.firestore {
               )
             )
             || (
+              // 流局時のテンパイ・ノーテン宣言（各プレイヤーは自分の宣言だけ変更できる）。
+              resource.data.status == 'playing'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'updatedAt'])
+              && isGamePlayer(resource.data.seats, request.auth.uid)
+              && resource.data.state.get('pendingSettlement', null) == null
+              && resource.data.state.get('roundAdvance', null) == null
+              && resource.data.state.get('drawSettlement', null) == null
+              && request.resource.data.state.diff(resource.data.state).affectedKeys()
+                .hasOnly(['drawDeclarations', 'drawSettlement', 'roundAdvance'])
+              && request.resource.data.state.drawDeclarations.diff(
+                resource.data.state.get('drawDeclarations', {})
+              ).affectedKeys().hasOnly([request.auth.uid])
+              && request.resource.data.state.drawDeclarations[request.auth.uid] is bool
+              && request.resource.data.state.drawDeclarations.keys().hasOnly([
+                resource.data.seats.get('east', null),
+                resource.data.seats.get('south', null),
+                resource.data.seats.get('west', null),
+                resource.data.seats.get('north', null)
+              ])
+            )
+            || (
+              // 流局時の罰符支払（支払者本人のみ）。
+              resource.data.status == 'playing'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'updatedAt'])
+              && isGamePlayer(resource.data.seats, request.auth.uid)
+              && resource.data.state.drawSettlement.transfers[request.auth.uid] is map
+              && resource.data.state.drawSettlement.pendingPayers.hasAny([request.auth.uid])
+              && request.resource.data.state.diff(resource.data.state).affectedKeys()
+                .hasOnly(['players', 'drawSettlement', 'drawDeclarations', 'roundAdvance'])
+              && request.resource.data.state.players.diff(resource.data.state.players).affectedKeys()
+                .hasOnly([
+                  request.auth.uid,
+                  resource.data.seats.get('east', null),
+                  resource.data.seats.get('south', null),
+                  resource.data.seats.get('west', null),
+                  resource.data.seats.get('north', null)
+                ])
+              && request.resource.data.state.drawSettlement.get('pendingPayers', []).size()
+                < resource.data.state.drawSettlement.pendingPayers.size()
+            )
+            || (
               // 次局へ進行（支払完了後、着席中のメンバーが実行可能）。
               resource.data.status == 'playing'
               && request.resource.data.diff(resource.data).affectedKeys()
